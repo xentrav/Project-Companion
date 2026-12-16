@@ -17,12 +17,12 @@ from pathlib import Path
 from PySide6.QtCore import QThread, Signal
 
 import automation
+import commands
 import tts
 
 SAMPLE_RATE = 16000
 BLOCK = 4000  # 0.25 s of audio
 BASE_DIR = Path(__file__).resolve().parent
-APP_RE = r"(claude|chat\s?g\s?p\s?t)"
 
 
 def clean_for_speech(text, limit):
@@ -32,10 +32,6 @@ def clean_for_speech(text, limit):
     text = re.sub(r"[*#_>|~]", "", text)
     text = re.sub(r"\s+", " ", text).strip()
     return text[:limit]
-
-
-def norm_app(word):
-    return "claude" if "claude" in word.lower() else "chatgpt"
 
 
 class VoiceEngine(QThread):
@@ -53,6 +49,7 @@ class VoiceEngine(QThread):
         self._stop = False
         self._reload = True
         self._muted = False
+        self._interrupt = False
         self._q = queue.Queue(maxsize=60)
         self._buf = []
         self._last_partial = ""
@@ -70,6 +67,9 @@ class VoiceEngine(QThread):
     def set_target(self, name):
         self.cfg["target"] = name
         self.target_changed.emit(name)
+
+    def stop_speaking(self):
+        self._interrupt = True
 
     def request_reload(self):
         self._reload = True
@@ -238,25 +238,23 @@ class VoiceEngine(QThread):
 
     # ---- voice commands and sending ----
     def _on_text(self, text):
-        t = text.lower().strip()
         self._last_activity = time.time()
-        if any(p in t for p in self.cfg["sleep_phrases"]):
+        kind, value = commands.parse(text, bool(self._buf), self.cfg["sleep_phrases"])
+        if kind == "sleep":
             self._enter_standby()
             return
-        m = re.match(rf"^(?:open|launch|switch to)\s+{APP_RE}\b", t)
-        if m and not self._buf:
-            self._open_app(norm_app(m.group(1)))
+        if kind == "open":
+            self._open_app(value)
             return
-        if not self._buf and re.fullmatch(r"(?:read|say) (?:that|it)(?: again)?|repeat that", t):
+        if kind == "read":
             self._read_last()
             return
-        m = re.match(rf"^ask\s+{APP_RE}\s*(.*)$", t)
-        if m:
-            self.set_target(norm_app(m.group(1)))
-            t = m.group(2).strip()
-            if not t:
+        if kind == "ask":
+            self.set_target(value[0])
+            value = value[1]
+            if not value:
                 return
-        self._buf.append(t)
+        self._buf.append(value)
         self.heard.emit(" ".join(self._buf))
 
     def _app(self):
@@ -311,11 +309,12 @@ class VoiceEngine(QThread):
         spoken = clean_for_speech(text, int(self.cfg.get("max_read_chars", 1500)))
         if not spoken:
             return
+        self._interrupt = False
         self._set_state("speaking")
         self.said.emit(spoken)
         self._muted = True
         try:
-            tts.speak(self.cfg, spoken, lambda: self._stop or not self._enabled)
+            tts.speak(self.cfg, spoken, lambda: self._stop or not self._enabled or self._interrupt)
         except Exception as exc:
             self.error.emit(f"Speech failed: {exc}")
         finally:

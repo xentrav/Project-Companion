@@ -11,6 +11,10 @@
 ## Fixed (v0.2.1)
 - Installer failed on Windows: pyautogui is source-only and the embeddable Python can't do pip build isolation. Now installs setuptools/wheel first and uses --no-build-isolation. (Reported by user on D:\Codes\Project-Companion.)
 
+## Done (v0.3)
+- Command parsing moved to `commands.py` with unit tests (`python -m unittest discover -s tests`).
+- Tray: "Stop speaking" and an opt-in "Start with Windows" (per-user Run key).
+
 ## NOT yet tested on real Windows (do this first)
 - The installer end to end (embeddable Python + get-pip + packages, pywin32 under embeddable Python, firewall rule, shortcuts).
 - Wake phrase reliability with the small Vosk model (try other phrases; adjust mic sensitivity).
@@ -22,7 +26,6 @@
 ## Next
 1. Fix whatever breaks in the real-device test above.
 2. Reply reading via UI Automation if the copy shortcut isn't enough.
-3. Stop-speaking voice command / hotkey.
-4. Start with Windows option.
-5. Package with PyInstaller.
-6. Unit tests for command parsing.
+3. Stop-speaking by voice/hotkey (tray action exists; the mic is muted while speaking).
+4. Package with PyInstaller (optional, installer already works as a script).
+5. More tests (engine state machine with a fake recognizer).

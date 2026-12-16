@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 
 import automation
 import config
+import startup
 import tts
 
 STATE_COLORS = {
@@ -287,6 +288,15 @@ class Tray:
             menu.addAction(act)
         menu.addSeparator()
 
+        stop = QAction("Stop speaking")
+        stop.triggered.connect(engine.stop_speaking)
+        menu.addAction(stop)
+        self.autostart = QAction("Start with Windows", checkable=True)
+        self.autostart.setChecked(startup.is_enabled())
+        self.autostart.toggled.connect(self._set_autostart)
+        menu.addAction(self.autostart)
+        menu.addSeparator()
+
         settings = QAction("Settings...")
         settings.triggered.connect(self._settings)
         menu.addAction(settings)
@@ -310,6 +320,12 @@ class Tray:
             automation.activate(self.cfg["apps"][key])
         except Exception as exc:
             self.engine.error.emit(str(exc))
+
+    def _set_autostart(self, on):
+        try:
+            startup.set_enabled(on)
+        except Exception as exc:
+            self.engine.error.emit(f"Could not change startup setting: {exc}")
 
     def _settings(self):
         dlg = SettingsDialog(self.cfg)
