@@ -8,6 +8,9 @@
 - `Install.bat` + `Install-ProjectCompanion.ps1` (consent before every download; private embeddable Python; optional firewall block; shortcuts) and `Uninstall.bat`.
 - PowerShell syntax verified with real PowerShell 7 on Linux; it has NOT been run on Windows.
 
+## Fixed (v0.2.1)
+- Installer failed on Windows: pyautogui is source-only and the embeddable Python can't do pip build isolation. Now installs setuptools/wheel first and uses --no-build-isolation. (Reported by user on D:\Codes\Project-Companion.)
+
 ## NOT yet tested on real Windows (do this first)
 - The installer end to end (embeddable Python + get-pip + packages, pywin32 under embeddable Python, firewall rule, shortcuts).
 - Wake phrase reliability with the small Vosk model (try other phrases; adjust mic sensitivity).

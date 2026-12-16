@@ -146,11 +146,16 @@ try {
     } else {
         Say '  Will install from pypi.org: PySide6-Essentials, vosk, sounddevice, numpy, pyttsx3, pyautogui, pyperclip, PyGetWindow (+ pip itself).'
         if (-not (Ask 'Download and install these packages (~150 MB)?')) { throw 'The packages are required. Cancelled.' }
-        $getpip = Join-Path $env:TEMP 'get-pip.py'
-        Download $GetPipUrl $getpip
-        RunChecked $py @($getpip, '--no-warn-script-location')
-        Remove-Item $getpip -Force
-        RunChecked $py @('-m', 'pip', 'install', '-r', (Join-Path $root 'requirements.txt'), '--no-warn-script-location')
+        if (-not (Probe $py @('-m', 'pip', '--version'))) {
+            $getpip = Join-Path $env:TEMP 'get-pip.py'
+            Download $GetPipUrl $getpip
+            RunChecked $py @($getpip, '--no-warn-script-location')
+            Remove-Item $getpip -Force
+        }
+        # Some packages (pyautogui and helpers) are source-only. The embeddable Python cannot use pip's
+        # isolated build environment, so install the build tools first and build without isolation.
+        RunChecked $py @('-m', 'pip', 'install', 'setuptools<81', 'wheel', '--no-warn-script-location')
+        RunChecked $py @('-m', 'pip', 'install', '--no-build-isolation', '-r', (Join-Path $root 'requirements.txt'), '--no-warn-script-location')
         Say '  Packages installed.' 'Green'
     }
 
