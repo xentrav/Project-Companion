@@ -1,0 +1,323 @@
+"""Voice engine: offline wake word -> dictation -> send -> read reply aloud.
+
+States
+  off        microphone closed
+  standby    microphone open, but ONLY the wake phrase is recognised; nothing else is
+             transcribed, shown or stored
+  listening  woken by the wake phrase; dictating
+  busy       sending / waiting for the reply
+  speaking   reading the reply (microphone ignored so it can't hear itself)
+"""
+import json
+import queue
+import re
+import time
+from pathlib import Path
+
+from PySide6.QtCore import QThread, Signal
+
+import automation
+import tts
+
+SAMPLE_RATE = 16000
+BLOCK = 4000  # 0.25 s of audio
+BASE_DIR = Path(__file__).resolve().parent
+APP_RE = r"(claude|chat\s?g\s?p\s?t)"
+
+
+def clean_for_speech(text, limit):
+    text = re.sub(r"```.*?```", " Code block skipped. ", text, flags=re.S)
+    text = re.sub(r"`([^`]*)`", r"\1", text)
+    text = re.sub(r"https?://\S+", "link", text)
+    text = re.sub(r"[*#_>|~]", "", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text[:limit]
+
+
+def norm_app(word):
+    return "claude" if "claude" in word.lower() else "chatgpt"
+
+
+class VoiceEngine(QThread):
+    state_changed = Signal(str)
+    heard = Signal(str)
+    said = Signal(str)
+    error = Signal(str)
+    target_changed = Signal(str)
+
+    def __init__(self, cfg):
+        super().__init__()
+        self.cfg = cfg
+        self.state = "off"
+        self._enabled = False
+        self._stop = False
+        self._reload = True
+        self._muted = False
+        self._q = queue.Queue(maxsize=60)
+        self._buf = []
+        self._last_partial = ""
+        self._last_activity = 0.0
+        self._last_reply = ""
+        self._model = None
+        self._model_path = None
+        self._wake_rec = None
+        self._full_rec = None
+
+    # ---- public controls (called from the UI thread) ----
+    def set_enabled(self, on):
+        self._enabled = bool(on)
+
+    def set_target(self, name):
+        self.cfg["target"] = name
+        self.target_changed.emit(name)
+
+    def request_reload(self):
+        self._reload = True
+
+    def stop(self):
+        self._stop = True
+        self._enabled = False
+        self.wait(3000)
+
+    # ---- internals ----
+    def _set_state(self, state):
+        if state != self.state:
+            self.state = state
+            self.state_changed.emit(state)
+
+    def _drain(self):
+        try:
+            while True:
+                self._q.get_nowait()
+        except queue.Empty:
+            pass
+
+    def _gate(self, block):
+        """Noise gate driven by the mic sensitivity setting."""
+        import numpy as np
+        sens = float(self.cfg.get("mic_sensitivity", 0.6))
+        threshold = (1.0 - sens) * 800.0
+        if threshold <= 0:
+            return block
+        samples = np.frombuffer(block, dtype=np.int16).astype(np.float32)
+        if samples.size == 0 or float(np.sqrt(np.mean(samples ** 2))) < threshold:
+            return bytes(len(block))
+        return block
+
+    def _open_stream(self):
+        import sounddevice as sd
+
+        def callback(indata, frames, time_info, status):
+            if self._muted:
+                return
+            try:
+                self._q.put_nowait(bytes(indata))
+            except queue.Full:
+                pass
+
+        stream = sd.RawInputStream(
+            samplerate=SAMPLE_RATE, blocksize=BLOCK, dtype="int16", channels=1,
+            device=self.cfg.get("mic_device"), callback=callback,
+        )
+        stream.start()
+        return stream
+
+    def _build_recognizers(self):
+        from vosk import Model, KaldiRecognizer
+        path = Path(self.cfg["model_path"])
+        if not path.is_absolute():
+            path = BASE_DIR / path
+        if not path.exists():
+            raise FileNotFoundError(
+                f"Speech model not found at {path}. See README.md (step 3) to download it."
+            )
+        if self._model is None or self._model_path != path:
+            self._model = Model(str(path))
+            self._model_path = path
+        wake = self.cfg["wake_phrase"].lower().strip()
+        self._wake_rec = KaldiRecognizer(self._model, SAMPLE_RATE, json.dumps([wake, "[unk]"]))
+        self._full_rec = KaldiRecognizer(self._model, SAMPLE_RATE)
+
+    def _enter_standby(self):
+        self._buf = []
+        if self._wake_rec:
+            self._wake_rec.Reset()
+        self._drain()
+        self._set_state("standby")
+        self.heard.emit("")
+
+    def _enter_listening(self):
+        self._full_rec.Reset()
+        self._buf = []
+        self._last_partial = ""
+        self._last_activity = time.time()
+        self._drain()
+        self._set_state("listening")
+        self.heard.emit("Listening...")
+
+    # ---- main loop ----
+    def run(self):
+        try:
+            import vosk
+            vosk.SetLogLevel(-1)
+        except Exception as exc:
+            self.error.emit(f"Vosk is not installed: {exc}")
+            return
+        stream = None
+        while not self._stop:
+            if self._reload:
+                self._reload = False
+                if stream:
+                    stream.close()
+                    stream = None
+                self._wake_rec = self._full_rec = None
+            if not self._enabled:
+                if stream:
+                    stream.close()
+                    stream = None
+                self._set_state("off")
+                self.msleep(100)
+                continue
+            if self._wake_rec is None:
+                try:
+                    self._build_recognizers()
+                except Exception as exc:
+                    self.error.emit(str(exc))
+                    self._enabled = False
+                    continue
+            if stream is None:
+                try:
+                    stream = self._open_stream()
+                except Exception as exc:
+                    self.error.emit(f"Could not open the microphone: {exc}")
+                    self._enabled = False
+                    continue
+                self._enter_standby()
+            try:
+                block = self._q.get(timeout=0.2)
+            except queue.Empty:
+                block = None
+            if self.state == "standby" and block is not None:
+                self._standby_step(self._gate(block))
+            elif self.state == "listening":
+                self._listen_step(self._gate(block) if block is not None else None)
+        if stream:
+            stream.close()
+
+    def _standby_step(self, block):
+        rec = self._wake_rec
+        wake = self.cfg["wake_phrase"].lower().strip()
+        if rec.AcceptWaveform(block):
+            text = json.loads(rec.Result()).get("text", "")
+        else:
+            text = json.loads(rec.PartialResult()).get("partial", "")
+        if wake and wake in text:
+            self._enter_listening()
+
+    def _listen_step(self, block):
+        now = time.time()
+        if block is not None:
+            rec = self._full_rec
+            if rec.AcceptWaveform(block):
+                text = json.loads(rec.Result()).get("text", "").strip()
+                self._last_partial = ""
+                if text:
+                    self._on_text(text)
+                    if self.state != "listening":
+                        return
+            else:
+                partial = json.loads(rec.PartialResult()).get("partial", "")
+                if partial and partial != self._last_partial:
+                    self._last_partial = partial
+                    self._last_activity = now
+                    self.heard.emit(" ".join(self._buf + [partial]))
+        if self._buf and now - self._last_activity > float(self.cfg["silence_timeout"]):
+            self._dispatch_message()
+        elif not self._buf and now - self._last_activity > float(self.cfg["listen_timeout"]):
+            self._enter_standby()
+
+    # ---- voice commands and sending ----
+    def _on_text(self, text):
+        t = text.lower().strip()
+        self._last_activity = time.time()
+        if any(p in t for p in self.cfg["sleep_phrases"]):
+            self._enter_standby()
+            return
+        m = re.match(rf"^(?:open|launch|switch to)\s+{APP_RE}\b", t)
+        if m and not self._buf:
+            self._open_app(norm_app(m.group(1)))
+            return
+        if not self._buf and re.fullmatch(r"(?:read|say) (?:that|it)(?: again)?|repeat that", t):
+            self._read_last()
+            return
+        m = re.match(rf"^ask\s+{APP_RE}\s*(.*)$", t)
+        if m:
+            self.set_target(norm_app(m.group(1)))
+            t = m.group(2).strip()
+            if not t:
+                return
+        self._buf.append(t)
+        self.heard.emit(" ".join(self._buf))
+
+    def _app(self):
+        return self.cfg["apps"][self.cfg["target"]]
+
+    def _open_app(self, name):
+        self.set_target(name)
+        self._set_state("busy")
+        self.said.emit(f"Opening {self._app()['label']}")
+        try:
+            automation.activate(self._app())
+        except Exception as exc:
+            self.error.emit(str(exc))
+        self._enter_listening()
+
+    def _dispatch_message(self):
+        text = " ".join(self._buf).strip()
+        self._buf = []
+        if not text:
+            return
+        text = text[0].upper() + text[1:]
+        app = self._app()
+        self.heard.emit(text)
+        self._set_state("busy")
+        self.said.emit(f"Sending to {app['label']}...")
+        reply = ""
+        try:
+            before = automation.grab_response(app) or ""
+            automation.send_message(app, text)
+            if (app.get("copy_keys") or "").strip():
+                self.said.emit(f"Waiting for {app['label']}...")
+                reply = automation.wait_for_response(
+                    app, self.cfg, before, lambda: self._stop or not self._enabled
+                )
+            else:
+                self.said.emit("Sent. Set a copy shortcut in Settings so I can read replies.")
+        except Exception as exc:
+            self.error.emit(str(exc))
+        self._last_reply = reply or self._last_reply
+        if reply and self.cfg.get("read_responses", True):
+            self._speak(reply)
+        self._enter_listening()  # short follow-up window, then standby on its own
+
+    def _read_last(self):
+        if self._last_reply:
+            self._speak(self._last_reply)
+        else:
+            self.said.emit("I don't have a reply to read yet.")
+        self._enter_listening()
+
+    def _speak(self, text):
+        spoken = clean_for_speech(text, int(self.cfg.get("max_read_chars", 1500)))
+        if not spoken:
+            return
+        self._set_state("speaking")
+        self.said.emit(spoken)
+        self._muted = True
+        try:
+            tts.speak(self.cfg, spoken, lambda: self._stop or not self._enabled)
+        except Exception as exc:
+            self.error.emit(f"Speech failed: {exc}")
+        finally:
+            self._muted = False
+            self._drain()
