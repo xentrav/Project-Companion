@@ -266,15 +266,15 @@ class Tray:
         self.tray.setToolTip("Project Companion")
         menu = QMenu()
 
-        self.toggle = QAction("Listening enabled", checkable=True)
+        self.toggle = QAction("Listening enabled", menu, checkable=True)
         self.toggle.toggled.connect(engine.set_enabled)
         menu.addAction(self.toggle)
         menu.addSeparator()
 
-        group = QActionGroup(menu)
+        group = QActionGroup(menu)  # parented to the menu so it is not garbage-collected
         self.target_actions = {}
         for key, app in cfg["apps"].items():
-            act = QAction(f"Send to {app['label']}", checkable=True)
+            act = QAction(f"Send to {app['label']}", menu, checkable=True)
             act.setChecked(cfg["target"] == key)
             act.triggered.connect(lambda _=False, k=key: engine.set_target(k))
             group.addAction(act)
@@ -283,24 +283,24 @@ class Tray:
         menu.addSeparator()
 
         for key, app in cfg["apps"].items():
-            act = QAction(f"Open {app['label']}")
+            act = QAction(f"Open {app['label']}", menu)
             act.triggered.connect(lambda _=False, k=key: self._open(k))
             menu.addAction(act)
         menu.addSeparator()
 
-        stop = QAction("Stop speaking")
+        stop = QAction("Stop speaking", menu)
         stop.triggered.connect(engine.stop_speaking)
         menu.addAction(stop)
-        self.autostart = QAction("Start with Windows", checkable=True)
+        self.autostart = QAction("Start with Windows", menu, checkable=True)
         self.autostart.setChecked(startup.is_enabled())
         self.autostart.toggled.connect(self._set_autostart)
         menu.addAction(self.autostart)
         menu.addSeparator()
 
-        settings = QAction("Settings...")
+        settings = QAction("Settings...", menu)
         settings.triggered.connect(self._settings)
         menu.addAction(settings)
-        quit_action = QAction("Quit")
+        quit_action = QAction("Quit", menu)
         quit_action.triggered.connect(QGuiApplication.quit)
         menu.addAction(quit_action)
 

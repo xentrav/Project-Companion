@@ -15,6 +15,8 @@
 - Command parsing moved to `commands.py` with unit tests (`python -m unittest discover -s tests`).
 - Tray: "Stop speaking" and an opt-in "Start with Windows" (per-user Run key).
 
+- Fixed since v0.1: tray actions (Open Claude/ChatGPT, Settings, Quit) were garbage-collected and missing from the menu; now parented to the menu.
+
 ## NOT yet tested on real Windows (do this first)
 - The installer end to end (embeddable Python + get-pip + packages, pywin32 under embeddable Python, firewall rule, shortcuts).
 - Wake phrase reliability with the small Vosk model (try other phrases; adjust mic sensitivity).
