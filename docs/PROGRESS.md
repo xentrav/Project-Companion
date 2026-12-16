@@ -4,7 +4,12 @@
 - Config, network guard, offline TTS, window automation, voice engine, overlay, settings dialog, tray, entry point.
 - Tested in a Linux sandbox without audio/Windows: network guard, config, overlay and settings creation, voice-command parsing, speech text cleaning.
 
+## Done (v0.2)
+- `Install.bat` + `Install-ProjectCompanion.ps1` (consent before every download; private embeddable Python; optional firewall block; shortcuts) and `Uninstall.bat`.
+- PowerShell syntax verified with real PowerShell 7 on Linux; it has NOT been run on Windows.
+
 ## NOT yet tested on real Windows (do this first)
+- The installer end to end (embeddable Python + get-pip + packages, pywin32 under embeddable Python, firewall rule, shortcuts).
 - Wake phrase reliability with the small Vosk model (try other phrases; adjust mic sensitivity).
 - Window focus and paste/Enter into Claude desktop and ChatGPT desktop.
 - Copy-reply shortcut for Claude desktop (unknown; may need UI Automation via pywinauto instead).

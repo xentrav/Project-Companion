@@ -22,18 +22,35 @@ A local, offline voice companion for Windows. Say a wake phrase, speak a message
 | "read that again" | re-reads the last reply |
 | "go to sleep" / "stop listening" | back to standby |
 
-## Setup (Windows 10/11)
+## Install (Windows 10/11, 64-bit)
+
+### Easy way: the installer
+1. Download this repository (green **Code** button, then **Download ZIP**), unzip it, and double-click **`Install.bat`**.
+   Or download just `Install.bat` and `Install-ProjectCompanion.ps1` into one empty folder; the installer will fetch the app files itself.
+2. The installer first lists everything it could download, then asks **yes/no before each item**:
+   app files (if needed), a private Python 3.12 (~10 MB, python.org), the Python packages (~150 MB, pypi.org), and the offline
+   speech model (~40 MB, alphacephei.com). If you say no to a required item, it stops and nothing else is changed.
+3. It then offers optional shortcuts and a **Windows Firewall rule** that blocks the app's private Python from the internet
+   (asks for administrator permission, only if you agree).
+4. Start the app from the shortcut and tick **Listening enabled** in the tray menu.
+
+Everything lives in one folder: no system Python, no PATH changes, no administrator rights except for the optional firewall rule.
+**`Uninstall.bat`** removes the shortcuts, firewall rules and the private Python/model (asking first).
+The installer verifies downloads only through HTTPS from the official sources above; it does not check file hashes.
+
+### Manual way
 1. Install Python 3.10+ and open a terminal in this folder.
 2. `pip install -r requirements.txt`
-3. Download `vosk-model-small-en-us-0.15` from the Vosk models page (alphacephei.com/vosk/models), unzip it, and put the folder inside `models/` so the path is `models/vosk-model-small-en-us-0.15`. This is the only download; after it, the app never needs internet.
+3. Download `vosk-model-small-en-us-0.15` from alphacephei.com/vosk/models, unzip it into `models/` so the path is `models/vosk-model-small-en-us-0.15`.
 4. `python main.py`, then right-click the tray icon and tick **Listening enabled**.
-5. Open **Settings** and set the launch path for each app (or leave blank to use Start-menu search) and the **copy-reply shortcut** (see below).
+5. Open **Settings** to set the launch path for each app (blank = Start-menu search) and the **copy-reply shortcut** (see below).
 
 ## Privacy and the "no internet" rule
 - No audio is saved. No transcripts are saved. Only settings are stored, in `%APPDATA%\ProjectCompanion\config.json`.
 - `netguard.py` blocks this process from connecting to anything except the local machine, and from resolving outside hostnames.
-- For a guarantee that doesn't rely on the app's own code, add a firewall rule (run in an admin terminal; adjust the path):
+- For a guarantee that doesn't rely on the app's own code, accept the firewall rule in the installer, or add it yourself (admin terminal, adjust the path):
   `netsh advfirewall firewall add rule name="Block Project Companion" dir=out action=block program="C:\Path\To\python.exe"`
+  (Use the app's private `python\python.exe` from the installer. Don't block your system Python if you use it for other things.)
 - Claude and ChatGPT themselves still use the internet; this app only types into them.
 - The mic must be open in standby to hear the wake phrase. Disable listening from the tray to close it completely.
 
