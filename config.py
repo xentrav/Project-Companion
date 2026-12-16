@@ -12,7 +12,7 @@ DEFAULTS = {
     "sleep_phrases": ["go to sleep", "stop listening"],
     "model_path": "models/vosk-model-small-en-us-0.15",
     "mic_device": None,          # None = system default
-    "mic_sensitivity": 0.6,      # 0..1, higher = picks up quieter speech
+    "mic_sensitivity": 0.75,      # 0..1, higher = picks up quieter speech
     "tts_voice_id": None,        # None = system default voice
     "tts_rate": 175,             # words per minute
     "tts_volume": 1.0,           # 0..1

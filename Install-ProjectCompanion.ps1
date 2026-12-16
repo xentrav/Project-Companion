@@ -38,7 +38,13 @@ function Probe($exe, $arguments) {
 }
 function RunElevated($script) {
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
-    Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile', '-EncodedCommand', $encoded
+    try {
+        Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile', '-EncodedCommand', $encoded
+        return $true
+    } catch {
+        Say '  Administrator permission was not given.' 'Yellow'
+        return $false
+    }
 }
 function RuleExists($name) {
     return (Probe 'netsh' @('advfirewall', 'firewall', 'show', 'rule', "name=$name"))
@@ -63,8 +69,7 @@ function Do-Uninstall($root) {
     if ((RuleExists $RuleNames[0]) -or (RuleExists $RuleNames[1])) {
         if (Ask 'Remove the firewall block rules? (Windows will ask for administrator permission)') {
             $cmds = $RuleNames | ForEach-Object { "netsh advfirewall firewall delete rule name=`"$_`"" }
-            RunElevated ($cmds -join '; ')
-            Say '  Firewall rules removed.' 'Green'
+            if (RunElevated ($cmds -join '; ')) { Say '  Firewall rules removed.' 'Green' }
         }
     }
     if (Ask "Delete the private Python and speech model inside $root ? (your code and settings stay)") {
@@ -190,7 +195,7 @@ try {
             $prog = Join-Path $root "python\$exe"
             $cmds += "netsh advfirewall firewall add rule name=`"Project Companion block outbound ($exe)`" dir=out action=block program=`"$prog`" enable=yes"
         }
-        RunElevated ($cmds -join '; ')
+        $null = RunElevated ($cmds -join '; ')
         if (RuleExists $RuleNames[0]) { Say '  Firewall rules added.' 'Green' } else { Say '  The rules were not added (permission declined?).' 'Yellow' }
     }
 

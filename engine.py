@@ -77,13 +77,23 @@ class VoiceEngine(QThread):
     def stop(self):
         self._stop = True
         self._enabled = False
-        self.wait(3000)
+        self._interrupt = True
+        if not self.wait(5000):
+            self.terminate()
+            self.wait(1000)
 
     # ---- internals ----
     def _set_state(self, state):
         if state != self.state:
             self.state = state
             self.state_changed.emit(state)
+
+    def _fail(self, message):
+        """Fatal problem: report it, switch off, and make sure the UI shows 'off' (and unticks the toggle)."""
+        self.error.emit(message)
+        self._enabled = False
+        self.state = "off"
+        self.state_changed.emit("off")
 
     def _drain(self):
         try:
@@ -95,8 +105,8 @@ class VoiceEngine(QThread):
     def _gate(self, block):
         """Noise gate driven by the mic sensitivity setting."""
         import numpy as np
-        sens = float(self.cfg.get("mic_sensitivity", 0.6))
-        threshold = (1.0 - sens) * 800.0
+        sens = float(self.cfg.get("mic_sensitivity", 0.75))
+        threshold = (1.0 - sens) * 400.0
         if threshold <= 0:
             return block
         samples = np.frombuffer(block, dtype=np.int16).astype(np.float32)
@@ -123,14 +133,14 @@ class VoiceEngine(QThread):
         return stream
 
     def _build_recognizers(self):
-        from vosk import Model, KaldiRecognizer
         path = Path(self.cfg["model_path"])
         if not path.is_absolute():
             path = BASE_DIR / path
         if not path.exists():
             raise FileNotFoundError(
-                f"Speech model not found at {path}. See README.md (step 3) to download it."
+                f"Speech model not found at {path}. Run Install.bat, or see README.md to download it."
             )
+        from vosk import Model, KaldiRecognizer
         if self._model is None or self._model_path != path:
             self._model = Model(str(path))
             self._model_path = path
@@ -182,15 +192,13 @@ class VoiceEngine(QThread):
                 try:
                     self._build_recognizers()
                 except Exception as exc:
-                    self.error.emit(str(exc))
-                    self._enabled = False
+                    self._fail(str(exc))
                     continue
             if stream is None:
                 try:
                     stream = self._open_stream()
                 except Exception as exc:
-                    self.error.emit(f"Could not open the microphone: {exc}")
-                    self._enabled = False
+                    self._fail(f"Could not open the microphone: {exc}")
                     continue
                 self._enter_standby()
             try:

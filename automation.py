@@ -8,7 +8,7 @@ import subprocess
 import time
 
 _BROWSER_MARKERS = ("google chrome", "mozilla firefox", "microsoft edge", "brave", "opera", "vivaldi")
-_SENTINEL = "\x00project-companion-sentinel\x00"
+_SENTINEL = "__project_companion_clipboard_marker__"
 
 
 def _pg():

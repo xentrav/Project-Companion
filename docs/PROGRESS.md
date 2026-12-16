@@ -17,6 +17,12 @@
 
 - Fixed since v0.1: tray actions (Open Claude/ChatGPT, Settings, Quit) were garbage-collected and missing from the menu; now parented to the menu.
 
+## Final review (v0.3.1)
+- Failed enable (no model / no mic) now unticks the tray toggle and shows Off.
+- COM initialised for the speech thread; printable clipboard marker; softer default noise gate (sensitivity 0.75).
+- Worker thread is shut down cleanly on quit; declining the firewall UAC prompt no longer aborts the installer.
+- Engine state machine covered by tests with fake recognizers (`python -m unittest discover -s tests`, 14 tests).
+
 ## NOT yet tested on real Windows (do this first)
 - The installer end to end (embeddable Python + get-pip + packages, pywin32 under embeddable Python, firewall rule, shortcuts).
 - Wake phrase reliability with the small Vosk model (try other phrases; adjust mic sensitivity).

@@ -64,5 +64,8 @@ but replies are not read. Note that this uses your clipboard.
 - Keystrokes are only sent when the target app's window is in front (browser windows are excluded).
 - Emergency stop: slam the mouse into a screen corner (pyautogui failsafe), or quit from the tray.
 
+## Development
+Run the tests with `python -m unittest discover -s tests`. They use fake recognizers, so they need neither a microphone nor Windows.
+
 ## Status
 Early version. See `docs/PROGRESS.md`.
