@@ -128,21 +128,125 @@ class ReplyCapture(unittest.TestCase):
 
 
 class WindowTextFallback(unittest.TestCase):
-    def test_new_text_excludes_old_lines_and_the_users_own_message(self):
-        baseline = ["Claude", "New chat", "Earlier message"]
-        current = baseline + ["What is the capital of France?", "The capital of France is Paris.", "Copy", "x"]
-        out = automation.extract_new_text(baseline, current, "What is the capital of France?")
-        self.assertEqual(out, "The capital of France is Paris.\nCopy")
+    SIDEBAR = ["Claude", "Free plan", "navigation", "Pinned", "Chats", "Github Access check"]
 
-    def test_duplicates_removed_and_order_kept(self):
-        out = automation.extract_new_text([], ["Line one here", "Line two here", "Line one here"], "zzz")
-        self.assertEqual(out, "Line one here\nLine two here")
+    def test_reply_is_only_the_text_after_the_users_message(self):
+        baseline = ["Claude", "Earlier message"]
+        current = baseline + ["What is the capital of France?", "The capital of France is Paris."]
+        out = automation.extract_new_text(baseline, current, "What is the capital of France?")
+        self.assertEqual(out, "The capital of France is Paris.")
+
+    def test_sidebar_text_is_never_read_REGRESSION(self):
+        """Real failure: the companion read 'Claude Free plan navigation Pinned Chats Github Access check'."""
+        sent = "Send this message as an exemplary sentence to see if the voice recognition is working."
+        current = self.SIDEBAR + [sent, "Here is the actual reply."]
+        out = automation.extract_new_text([], current, sent)       # sidebar missing from the baseline
+        self.assertEqual(out, "Here is the actual reply.")
+        for word in ("Free plan", "Pinned", "Github"):
+            self.assertNotIn(word, out)
+
+    def test_nothing_is_returned_if_our_message_is_not_found(self):
+        self.assertEqual(automation.extract_new_text([], self.SIDEBAR, "hello there my friend"), "")
+
+    def test_short_message_needs_an_exact_match(self):
+        self.assertEqual(automation.extract_new_text([], ["This", "hi", "Hello! How can I help?"], "hi"),
+                         "Hello! How can I help?")
+
+    def test_lines_already_on_screen_before_sending_are_excluded(self):
+        baseline = ["Claude is AI and can make mistakes.", "Reply to Claude"]
+        current = baseline + ["Tell me a joke please", "Why did the chicken cross the road?",
+                              "Claude is AI and can make mistakes."]
+        self.assertEqual(automation.extract_new_text(baseline, current, "Tell me a joke please"),
+                         "Why did the chicken cross the road?")
+
+    def test_message_split_across_several_elements(self):
+        sent = "write me a short story about a robot who learns to paint"
+        current = ["Sidebar item", "write me a short story", "about a robot who learns to paint", "Once upon a time."]
+        self.assertEqual(automation.extract_new_text([], current, sent), "Once upon a time.")
+
+    def test_is_user_message(self):
+        self.assertTrue(automation.is_user_message("Hello  there", "hello there"))
+        self.assertFalse(automation.is_user_message("Hi! Here is my answer.", "hello there"))
 
     def test_unreadable_window_returns_none(self):
         self.assertIsNone(automation.read_window_lines(CLAUDE))     # pywinauto/Windows not available here
+        self.assertIsNone(automation.count_copy_buttons(CLAUDE))
 
     def test_idle_seconds_is_safe_off_windows(self):
         self.assertGreater(automation.idle_seconds(), 0)
+
+
+class SecondStageCapture(unittest.TestCase):
+    def setUp(self):
+        self.clock = FakeClock()
+        self._saved = (automation.time, automation._copy_buttons, automation.copy_via_button,
+                       automation.read_window_lines)
+        automation.time = self.clock
+        self.cfg = {"response_wait_max": 60, "poll_interval": 2.0, "stable_polls": 3}
+
+    def tearDown(self):
+        (automation.time, automation._copy_buttons, automation.copy_via_button,
+         automation.read_window_lines) = self._saved
+
+    def test_copy_button_gives_clean_reply(self):
+        automation._copy_buttons = lambda app: ["b1", "b2"]            # one more than before
+        automation.copy_via_button = lambda app: "The clean reply."
+        automation.read_window_lines = lambda app: self.fail("window text should not be needed")
+        out = automation.wait_for_response_window(CLAUDE, self.cfg, {"copy_count": 1, "lines": []}, "hello", lambda: False)
+        self.assertEqual(out, "The clean reply.")
+
+    def test_users_own_copy_button_is_not_mistaken_for_the_reply(self):
+        automation._copy_buttons = lambda app: ["b1", "b2"]
+        automation.copy_via_button = lambda app: "hello"               # copied the user's own message
+        automation.read_window_lines = lambda app: ["hello"]           # reply never appears
+        out = automation.wait_for_response_window(CLAUDE, self.cfg, {"copy_count": 1, "lines": []}, "hello", lambda: False)
+        self.assertEqual(out, "")
+
+    def test_falls_back_to_window_text_without_copy_buttons(self):
+        automation._copy_buttons = lambda app: []
+        automation.read_window_lines = lambda app: ["Sidebar", "hello there friend", "Here is a proper reply."]
+        out = automation.wait_for_response_window(CLAUDE, self.cfg, {"copy_count": 0, "lines": ["Sidebar"]},
+                                                  "hello there friend", lambda: False)
+        self.assertEqual(out, "Here is a proper reply.")
+
+    def test_one_word_noise_is_not_spoken(self):
+        automation._copy_buttons = lambda app: []
+        automation.read_window_lines = lambda app: ["hello there friend", "Stop"]
+        out = automation.wait_for_response_window(CLAUDE, self.cfg, {"copy_count": 0, "lines": []},
+                                                  "hello there friend", lambda: False)
+        self.assertEqual(out, "")
+
+
+class Diagnostics(unittest.TestCase):
+    def setUp(self):
+        self._saved = (automation.activate, automation.count_copy_buttons, automation.grab_response)
+        automation.activate = lambda app: None
+        automation.count_copy_buttons = lambda app: 3
+
+    def tearDown(self):
+        automation.activate, automation.count_copy_buttons, automation.grab_response = self._saved
+
+    def app(self, keys="ctrl+shift+c"):
+        return dict(CLAUDE, copy_keys=keys)
+
+    def test_works(self):
+        automation.grab_response = lambda app, refocus=False: "Hello from Claude"
+        msg = automation.diagnose_copy(self.app())
+        self.assertIn("Copied 17 characters", msg)
+        self.assertIn("Copy buttons found in the Claude window: 3", msg)
+
+    def test_nothing_copied(self):
+        automation.grab_response = lambda app, refocus=False: ""
+        self.assertIn("nothing was copied", automation.diagnose_copy(self.app()))
+
+    def test_no_shortcut(self):
+        self.assertIn("No copy shortcut is set", automation.diagnose_copy(self.app("")))
+
+    def test_cannot_open_app(self):
+        def boom(app):
+            raise RuntimeError("no window")
+        automation.activate = boom
+        self.assertIn("Could not open Claude", automation.diagnose_copy(self.app()))
 
 
 if __name__ == "__main__":

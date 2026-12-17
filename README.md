@@ -82,13 +82,16 @@ Run **`Verify.bat`** any time to re-check the installed files. It also lists fil
 - The mic must be open in standby to hear the wake phrase. Disable listening from the tray to close it completely.
 
 ## Reading replies aloud
-The apps don't offer a clean way to read their output, so the app uses two methods, in this order:
-1. **Copy-reply shortcut** (Settings): it presses the app's "copy last reply" shortcut, waits for the text to stop changing, then reads the clipboard. Both apps are pre-set to `ctrl+shift+c`. (For Claude this comes from community shortcut guides, not an official Anthropic page, so check it works on your version.) This uses your clipboard.
-2. **Window-text fallback** (experimental, on by default): if the shortcut captures nothing within 30 seconds, the app reads the new text that appeared in the app window after you sent your message (Windows UI Automation).
+The apps don't offer a clean way to read their output, so the app tries three methods, in this order:
+1. **Copy-reply shortcut** (Settings): presses the app's "copy last reply" shortcut, waits for the text to stop changing, then reads the clipboard. Both apps are pre-set to `ctrl+shift+c`. (For Claude this comes from community shortcut guides, not an official Anthropic page, so check it on your version.) This uses your clipboard.
+2. **The app's own Copy button** (if the shortcut captured nothing within 30 seconds): finds the "Copy" button in the app window with Windows UI Automation and clicks it. It only appears once the reply is finished, and it gives clean text. A copy of your own message is ignored.
+3. **Window text** (last resort): takes only the text that appears **after your own message** in the window. Sidebars, chat titles and buttons are never read. If your message can't be found in the window, it reads nothing rather than guess.
 
-While waiting, the overlay shows what it is doing. If neither method works it says **"No reply captured. Check the copy-reply shortcut in Settings."** instead of staying silent.
-To copy the reply, the app may need to be in front. It brings the app forward only if you have not used the keyboard or mouse for 3 seconds (Settings > "Bring the app to the front...").
-Say **"read that again"** to hear the last reply a second time.
+Method 2 and 3 can be switched off in Settings. While waiting, the overlay shows what it is doing, and if nothing works it says **"No reply captured. Check the copy-reply shortcut in Settings."**
+
+**Settings > copy-reply shortcut > Test** opens the app, presses the shortcut and tells you what was copied (open a chat that already has a reply first). It also reports how many Copy buttons it can see in the window, which shows whether methods 2 and 3 can work.
+
+To copy the reply, the app may need to be in front. It brings the app forward only if you have not used the keyboard or mouse for 3 seconds. Say **"read that again"** to hear the last reply a second time.
 
 ## Safety
 - Keystrokes are only sent when the target app's window is in front (browser windows are excluded).

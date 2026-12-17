@@ -85,17 +85,18 @@ class EngineFlow(unittest.TestCase):
         self.e.said.connect(self.said.append)
         self.sent, self.spoken = [], []
         self._orig = (automation.grab_response, automation.send_message, automation.wait_for_response,
-                      automation.read_window_lines, automation.wait_for_response_uia, tts.speak)
+                      automation.read_window_lines, automation.count_copy_buttons, automation.wait_for_response_window, tts.speak)
         automation.grab_response = lambda app, refocus=False: ""
         automation.send_message = lambda app, text, before_submit=None: self.sent.append(text)
         automation.wait_for_response = lambda *a, **k: "Here is **a poem**. It has `two` lines."
         automation.read_window_lines = lambda app: None
-        automation.wait_for_response_uia = lambda *a, **k: ""
+        automation.count_copy_buttons = lambda app: None
+        automation.wait_for_response_window = lambda *a, **k: ""
         tts.speak = lambda cfg, text, stop=None: self.spoken.append(text)
 
     def tearDown(self):
         (automation.grab_response, automation.send_message, automation.wait_for_response,
-         automation.read_window_lines, automation.wait_for_response_uia, tts.speak) = self._orig
+         automation.read_window_lines, automation.count_copy_buttons, automation.wait_for_response_window, tts.speak) = self._orig
 
     def test_full_flow(self):
         e = self.e
@@ -240,7 +241,7 @@ class EngineFlow(unittest.TestCase):
         automation.send_message = lambda app, text, before_submit=None: (
             self.sent.append(text), before_submit and before_submit())
         automation.read_window_lines = lambda app: ["old line"]
-        automation.wait_for_response_uia = lambda *a, **k: "A reply read from the window."
+        automation.wait_for_response_window = lambda *a, **k: "A reply read from the window."
         e = self.e
         e._enabled = True
         e._wake_rec = FakeWake()

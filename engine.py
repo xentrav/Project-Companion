@@ -319,14 +319,17 @@ class VoiceEngine(QThread):
             before = (automation.grab_response(app, refocus) or "") if shortcut else ""
             automation.send_message(
                 app, text,
-                before_submit=(lambda: snapshot.update(lines=automation.read_window_lines(app))) if use_window else None,
+                before_submit=(lambda: snapshot.update(
+                    lines=automation.read_window_lines(app), copy_count=automation.count_copy_buttons(app)
+                )) if use_window else None,
             )
             self.said.emit(f"Waiting for {label}...")
             if shortcut:
                 reply = automation.wait_for_response(app, self.cfg, before, abort)
-            if not reply and use_window and snapshot.get("lines") is not None and not abort():
+            if not reply and use_window and not abort() and (
+                    snapshot.get("lines") is not None or snapshot.get("copy_count") is not None):
                 self.said.emit(f"Reading {label}'s reply from the window...")
-                reply = automation.wait_for_response_uia(app, self.cfg, snapshot["lines"], text, abort)
+                reply = automation.wait_for_response_window(app, self.cfg, snapshot, text, abort)
             if not reply and not abort():
                 self.said.emit("No reply captured. Check the copy-reply shortcut in Settings.")
         except Exception as exc:

@@ -5,7 +5,7 @@ import threading
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
+    QCheckBox, QComboBox, QDialog, QMessageBox, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
     QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QSlider, QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
@@ -153,6 +153,7 @@ class Overlay(QWidget):
 
 class SettingsDialog(QDialog):
     saved = Signal()
+    test_result = Signal(str, str)
 
     def __init__(self, cfg, parent=None):
         super().__init__(parent)
@@ -257,9 +258,16 @@ class SettingsDialog(QDialog):
             form.addRow(f"{app['label']} launch path", row)
             copy = QLineEdit(app["copy_keys"])
             copy.setPlaceholderText("e.g. ctrl+shift+c")
-            form.addRow(f"{app['label']} copy-reply shortcut", copy)
+            test = QPushButton("Test")
+            test.setToolTip("Opens the app, presses this shortcut and shows what was copied. Open a chat that already has a reply first.")
+            test.clicked.connect(lambda _=False, k=key, f=copy: self._test_copy(k, f))
+            crow = QHBoxLayout()
+            crow.addWidget(copy, 1)
+            crow.addWidget(test)
+            form.addRow(f"{app['label']} copy-reply shortcut", crow)
             self.app_fields[key] = (launch, copy)
 
+        self.test_result.connect(lambda title, msg: QMessageBox.information(self, title, msg))
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self._save)
         buttons.rejected.connect(self.reject)
@@ -301,6 +309,16 @@ class SettingsDialog(QDialog):
         for key, (launch, copy) in self.app_fields.items():
             cfg["apps"][key]["launch"] = launch.text().strip()
             cfg["apps"][key]["copy_keys"] = copy.text().strip().lower()
+
+    def _test_copy(self, key, field):
+        app = dict(self.cfg["apps"][key])
+        app["copy_keys"] = field.text().strip().lower()
+        label = app["label"]
+
+        def work():
+            self.test_result.emit(f"{label} copy test", automation.diagnose_copy(app))
+
+        threading.Thread(target=work, daemon=True).start()
 
     def _test_voice(self):
         preview = dict(self.cfg)

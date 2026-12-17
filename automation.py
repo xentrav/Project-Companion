@@ -256,37 +256,132 @@ def read_window_lines(app):
     return None
 
 
+def _norm(text):
+    return " ".join(text.lower().split())
+
+
+def is_user_message(text, sent_text):
+    """True if text is just our own message (e.g. we clicked the Copy button of the user's message)."""
+    a, b = _norm(text), _norm(sent_text)
+    return bool(a) and (a == b or a in b)
+
+
 def extract_new_text(baseline, current, sent_text):
-    """Text that appeared after the message was sent, minus the user's own message and duplicates."""
+    """The reply text: lines that appear AFTER our own message in the window and were not there before.
+    Interface text (sidebar, chat titles, buttons) comes before the conversation or was already in the
+    baseline, so it is excluded. If our message cannot be found, return '' rather than guess."""
+    sent = _norm(sent_text)
+    idx = -1
+    for i, line in enumerate(current):
+        low = _norm(line)
+        if low == sent or (len(low) >= 8 and low in sent) or (len(sent) >= 8 and sent in low):
+            idx = i
+    if idx < 0:
+        return ""
     known = set(baseline)
-    sent = " ".join(sent_text.lower().split())
     out, seen = [], set()
-    for line in current:
+    for line in current[idx + 1:]:
         t = line.strip()
-        low = " ".join(t.lower().split())
         if len(t) < 2 or t in known or t in seen:
             continue
-        if low in sent or (len(sent) > 3 and sent in low):
-            continue   # this is the message we just sent
         seen.add(t)
         out.append(t)
     return "\n".join(out)
 
 
-def wait_for_response_uia(app, cfg, baseline, sent_text, should_abort):
+def _copy_buttons(app):
+    """The app window's buttons named 'Copy' in on-screen order, or None if the window can't be read."""
+    try:
+        from pywinauto import Desktop
+        for win in Desktop(backend="uia").windows(visible_only=True):
+            if _is_target(win.window_text(), app):
+                return [b for b in win.descendants(control_type="Button")
+                        if (b.window_text() or "").strip().lower() == "copy"]
+    except Exception:
+        pass
+    return None
+
+
+def count_copy_buttons(app):
+    buttons = _copy_buttons(app)
+    return None if buttons is None else len(buttons)
+
+
+def copy_via_button(app):
+    """Click the last 'Copy' button in the window and return what landed on the clipboard ('' if nothing)."""
+    buttons = _copy_buttons(app)
+    if not buttons:
+        return ""
+    clip = _clip()
+    clip.copy(_SENTINEL)
+    try:
+        buttons[-1].invoke()
+    except Exception:
+        try:
+            buttons[-1].click_input()
+        except Exception:
+            return ""
+    time.sleep(0.4)
+    text = clip.paste()
+    return "" if text == _SENTINEL else text
+
+
+def wait_for_response_window(app, cfg, snapshot, sent_text, should_abort):
+    """Second-stage capture, used when the copy shortcut gave nothing. snapshot holds what the window
+    looked like just before sending: {"lines": [...], "copy_count": n}. Each poll tries, in order:
+      1. the app's own Copy button (clean text; it only appears once the reply is complete),
+      2. the new text that appeared after our message in the window."""
     deadline = time.time() + float(cfg.get("response_wait_max", 120))
     interval = max(float(cfg.get("poll_interval", 2.0)), 2.0)
     needed = int(cfg.get("stable_polls", 3))
     time.sleep(3.0)
     last, stable = "", 0
     while time.time() < deadline and not should_abort():
-        current = read_window_lines(app)
-        if current is not None:
-            text = extract_new_text(baseline, current, sent_text)
-            if len(text.split()) >= 2:
-                stable = stable + 1 if text == last else 0
-                last = text
-                if stable >= needed:
-                    return last
+        text, required = "", needed
+        count = snapshot.get("copy_count")
+        if count is not None:
+            buttons = _copy_buttons(app)
+            if buttons is not None and len(buttons) > count:
+                candidate = copy_via_button(app)
+                if candidate and not is_user_message(candidate, sent_text):
+                    text, required = candidate, 1
+        if not text and snapshot.get("lines") is not None:
+            current = read_window_lines(app)
+            if current is not None:
+                candidate = extract_new_text(snapshot["lines"], current, sent_text)
+                if len(candidate.split()) >= 3:
+                    text = candidate
+        if text:
+            stable = stable + 1 if text == last else 0
+            last = text
+            if stable >= required:
+                return last
         time.sleep(interval)
     return last
+
+
+def diagnose_copy(app):
+    """Used by Settings > Test. Opens the app, presses its copy shortcut and reports what happened."""
+    label = app["label"]
+    keys = (app.get("copy_keys") or "").strip()
+    try:
+        activate(app)
+    except Exception as exc:
+        return f"Could not open {label}: {exc}"
+    buttons = count_copy_buttons(app)
+    lines = [f"Copy buttons found in the {label} window: "
+             + ("none (the window text could not be read)" if buttons is None else str(buttons))]
+    if not keys:
+        lines.append("No copy shortcut is set.")
+    else:
+        text = grab_response(app, refocus=False)
+        if text is None:
+            lines.append(f"{label} was not in front, so {keys} was not sent.")
+        elif text == "":
+            lines.append(f"Pressed {keys}, but nothing was copied. Make sure the chat already has a reply. "
+                         f"If it does, this shortcut does not copy the last reply in {label}.")
+        else:
+            preview = " ".join(text.split())[:150]
+            lines.append(f"Pressed {keys}. Copied {len(text)} characters:\n\"{preview}\"\n"
+                         "If that is the last reply, the shortcut works.")
+    return "\n\n".join(lines)

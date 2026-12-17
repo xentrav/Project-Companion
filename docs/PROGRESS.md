@@ -48,6 +48,13 @@
 - Overlay now says "No reply captured..." instead of silence; refocus only when the user has been idle 3 s; stale "stop speaking" flag no longer cancels the next reply wait.
 - 61 tests (fake clock for the polling logic).
 
+## Fixed (v0.5.2) - companion read the sidebar aloud
+- Real failure: with the copy shortcut capturing nothing, the window-text fallback read "Claude, Free plan, navigation, Pinned, Chats, Github Access check" (sidebar text).
+- Window text is now taken only AFTER the user's own message (never guesses if the message isn't found), minus anything on screen before sending, and needs 3+ words.
+- New method between shortcut and window text: click the app's own Copy button (new Copy button count > before; the user's own message is ignored).
+- Settings > Test button per app shows what the shortcut copies and how many Copy buttons UI Automation can see.
+- 74 tests including a regression test using the exact sidebar text.
+
 ## NOT yet tested on real Windows (do this first)
 - The installer end to end (embeddable Python + get-pip + packages, pywin32 under embeddable Python, firewall rule, shortcuts).
 - Wake phrase reliability with the small Vosk model (try other phrases; adjust mic sensitivity).
