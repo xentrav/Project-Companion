@@ -41,6 +41,8 @@ Sleep and shut-down phrases only count when they are the whole sentence, so "how
 4. Start the app from the shortcut and tick **Listening enabled** in the tray menu.
 
 Everything lives in one folder: no system Python, no PATH changes, no administrator rights except for the optional firewall rule.
+**Updating:** copy the new files from GitHub over your folder (keep the `python` and `models` folders) and run `Install.bat` again; it only fetches what is missing.
+If an earlier install added the firewall block, the installer notices that Python is blocked (Windows error **10013**), asks before temporarily removing the block, and puts it back when it finishes, even if the install fails.
 **`Uninstall.bat`** removes the shortcuts, firewall rules and the private Python/model (asking first).
 The installer verifies downloads only through HTTPS from the official sources above; it does not check file hashes.
 

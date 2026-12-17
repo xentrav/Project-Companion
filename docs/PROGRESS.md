@@ -31,6 +31,9 @@
 - Opening Claude/ChatGPT: existing window -> system-tray icon (pywinauto UI Automation, visible tray then hidden-icons flyout) -> launch path / Start-menu search.
 - 30 unit tests.
 
+## Fixed (v0.4.1)
+- Re-running the installer after a clean re-install failed with WinError 10013: the firewall block from the earlier install (same python.exe path) blocked pip. Installer now tests that Python can reach pypi.org, offers to remove the block temporarily (admin, with consent), and restores it in a `finally` block. Flow tested in PowerShell with mocked netsh/pip (5 scenarios).
+
 ## NOT yet tested on real Windows (do this first)
 - The installer end to end (embeddable Python + get-pip + packages, pywin32 under embeddable Python, firewall rule, shortcuts).
 - Wake phrase reliability with the small Vosk model (try other phrases; adjust mic sensitivity).

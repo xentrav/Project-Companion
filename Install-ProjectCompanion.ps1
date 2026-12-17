@@ -13,6 +13,7 @@ $ModelUrl   = 'https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.z
 $ModelName  = 'vosk-model-small-en-us-0.15'
 $StartMenu  = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Project Companion.lnk'
 $Desktop    = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Project Companion.lnk'
+$script:reAdd = $false   # true while we have temporarily removed the firewall block
 $RuleNames  = @('Project Companion block outbound (python.exe)', 'Project Companion block outbound (pythonw.exe)')
 
 function Say($text, $color = 'White') { Write-Host $text -ForegroundColor $color }
@@ -48,6 +49,21 @@ function RunElevated($script) {
 }
 function RuleExists($name) {
     return (Probe 'netsh' @('advfirewall', 'firewall', 'show', 'rule', "name=$name"))
+}
+function Remove-FirewallRules {
+    $cmds = $RuleNames | ForEach-Object { "netsh advfirewall firewall delete rule name=`"$_`"" }
+    return (RunElevated ($cmds -join '; '))
+}
+function Add-FirewallRules($root) {
+    $cmds = @()
+    foreach ($exe in 'python.exe', 'pythonw.exe') {
+        $prog = Join-Path $root "python\$exe"
+        $cmds += "netsh advfirewall firewall add rule name=`"Project Companion block outbound ($exe)`" dir=out action=block program=`"$prog`" enable=yes"
+    }
+    return (RunElevated ($cmds -join '; '))
+}
+function Test-Online($py) {
+    return (Probe $py @('-c', "import urllib.request; urllib.request.urlopen('https://pypi.org/simple/pip/', timeout=20)"))
 }
 function NewShortcut($path, $root) {
     $shell = New-Object -ComObject WScript.Shell
@@ -153,6 +169,18 @@ try {
     } else {
         Say '  Will install from pypi.org: PySide6-Essentials, vosk, sounddevice, numpy, pyttsx3, pyautogui, pyperclip, PyGetWindow, pywinauto (+ pip itself).'
         if (-not (Ask 'Download and install these packages (~150 MB)?')) { throw 'The packages are required. Cancelled.' }
+        if (-not (Test-Online $py)) {
+            if ((RuleExists $RuleNames[0]) -or (RuleExists $RuleNames[1])) {
+                Say '  A firewall block from an earlier install is stopping the app''s Python from downloading.' 'Yellow'
+                Say '  (Windows reports this as error 10013.) The block can be removed for the install and put back afterwards.'
+                if (-not (Ask 'Temporarily remove the firewall block? (needs administrator permission)')) { throw 'Cannot download while the firewall block is active. Cancelled.' }
+                if (-not (Remove-FirewallRules)) { throw 'Could not remove the firewall rules (administrator permission is needed).' }
+                $script:reAdd = $true
+                if (-not (Test-Online $py)) { throw 'Python still cannot reach the internet. Check your connection and any other firewall or antivirus.' }
+            } else {
+                throw "Python is being blocked from the internet by something other than this installer (Windows Firewall or antivirus). Allow $py through the firewall for the install, then run the installer again."
+            }
+        }
         if (-not (Probe $py @('-m', 'pip', '--version'))) {
             $getpip = Join-Path $env:TEMP 'get-pip.py'
             Download $GetPipUrl $getpip
@@ -191,14 +219,13 @@ try {
     Step 'Block internet access for the app (recommended)'
     Say '  Adds Windows Firewall rules that block outbound connections for the app''s private Python.'
     Say '  This is a hard guarantee that does not depend on the app''s own code. It needs administrator permission.'
-    if (Ask 'Add the firewall block rules now?') {
-        $cmds = @()
-        foreach ($exe in 'python.exe', 'pythonw.exe') {
-            $prog = Join-Path $root "python\$exe"
-            $cmds += "netsh advfirewall firewall add rule name=`"Project Companion block outbound ($exe)`" dir=out action=block program=`"$prog`" enable=yes"
-        }
-        $null = RunElevated ($cmds -join '; ')
-        if (RuleExists $RuleNames[0]) { Say '  Firewall rules added.' 'Green' } else { Say '  The rules were not added (permission declined?).' 'Yellow' }
+    $wantBlock = $script:reAdd
+    if ($wantBlock) { Say '  Restoring the firewall block you had before.' }
+    elseif (Ask 'Add the firewall block rules now?') { $wantBlock = $true }
+    if ($wantBlock) {
+        $null = Add-FirewallRules $root
+        if (RuleExists $RuleNames[0]) { Say '  Firewall rules added.' 'Green'; $script:reAdd = $false }
+        else { Say '  The rules were not added (permission declined?).' 'Yellow' }
     }
 
     Say ''
@@ -209,4 +236,13 @@ try {
 catch {
     Say ''
     Say "Installer stopped: $($_.Exception.Message)" 'Red'
+}
+finally {
+    if ($script:reAdd) {
+        Say ''
+        Say 'Restoring the internet block for the app...' 'Yellow'
+        $null = Add-FirewallRules $root
+        if (RuleExists $RuleNames[0]) { Say 'Firewall block restored.' 'Green'; $script:reAdd = $false }
+        else { Say 'WARNING: the firewall block is NOT active. Run the installer again and accept the firewall step.' 'Red' }
+    }
 }
