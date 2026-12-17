@@ -34,10 +34,19 @@
 ## Fixed (v0.4.1)
 - Re-running the installer after a clean re-install failed with WinError 10013: the firewall block from the earlier install (same python.exe path) blocked pip. Installer now tests that Python can reach pypi.org, offers to remove the block temporarily (admin, with consent), and restores it in a `finally` block. Flow tested in PowerShell with mocked netsh/pip (5 scenarios).
 
+## Done (v0.5) - dictation + verification
+- Sentences are no longer cut into fragments: "send it" ends a message (or 3 s silence as fallback), "cancel that" discards, Vosk endpointer lengthened when supported.
+- Sleep phrases now switch fully off (same as shut down), with tolerant matching for small mishearings.
+- Accuracy: noise gate only in standby (with hold time), Mic boost setting, text tidying, optional accurate model (auto-selected), config migration.
+- Verification: `SHA256SUMS.txt` + `tools/make_manifest.py`, `Verify.bat`, installer checks (manifest, pinned get-pip, Python signature, zip-slip, model structure, TOFU change warning, `install-verification.txt`). 17 checks run in PowerShell 7 on Linux.
+- **Release routine:** edit files -> `python tools/make_manifest.py` -> `python -m unittest discover -s tests` (the manifest test fails if stale) -> commit -> push.
+
 ## NOT yet tested on real Windows (do this first)
 - The installer end to end (embeddable Python + get-pip + packages, pywin32 under embeddable Python, firewall rule, shortcuts).
 - Wake phrase reliability with the small Vosk model (try other phrases; adjust mic sensitivity).
 - Window focus and paste/Enter into Claude desktop and ChatGPT desktop.
+- Python embeddable zip signature check (assumed signed by the PSF; if not, the installer asks instead of failing).
+- Dictation behaviour with the real microphone: tune Send-after-silence, Mic boost and the model.
 - Tray-first opening: pywinauto/UI Automation names and layout differ between Windows 10 and 11; adjust `_scan_tray_buttons` / `tray_button_matches` in `automation.py` if it can't find the icons (it falls back to launch/search safely).
 - Copy-reply shortcut for Claude desktop (unknown; may need UI Automation via pywinauto instead).
 - Launching the Microsoft Store version of ChatGPT (may need a `shell:AppsFolder\...` launch path).

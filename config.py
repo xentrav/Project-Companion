@@ -4,20 +4,33 @@ import os
 from copy import deepcopy
 from pathlib import Path
 
+BASE_DIR = Path(__file__).resolve().parent
+MODEL_PREFERENCE = [
+    "vosk-model-en-us-0.22-lgraph",   # more accurate (optional download)
+    "vosk-model-en-us-0.22",
+    "vosk-model-small-en-us-0.15",     # default small model
+]
+
 APP_DIR = Path(os.environ.get("APPDATA", Path.home())) / "ProjectCompanion"
 CONFIG_FILE = APP_DIR / "config.json"
 
 DEFAULTS = {
+    "config_version": 3,
     "wake_phrase": "hey companion",
-    "sleep_phrases": ["go to sleep", "stop listening"],       # back to standby (mic stays open for the wake phrase)
-    "shutdown_phrases": ["shut down", "turn off"],            # fully off: microphone closed
-    "model_path": "models/vosk-model-small-en-us-0.15",
+    "sleep_phrases": ["go to sleep", "stop listening"],       # these and shutdown_phrases both switch fully OFF
+    "shutdown_phrases": ["shut down", "turn off"],            # (microphone closed until you press Start)
+    "send_phrases": ["send it", "send message", "send that"], # say one when your message is finished
+    "cancel_phrases": ["cancel that", "never mind", "scratch that"],
+    "endpoint_delay": 1.2,       # seconds of silence the recognizer waits before closing a phrase
+    "model_path": "auto",         # "auto" = best model found in the models folder
     "mic_device": None,          # None = system default
-    "mic_sensitivity": 0.75,      # 0..1, higher = picks up quieter speech
+    "mic_sensitivity": 0.75,     # 0..1, wake-word noise filter only (never applied while dictating)
+    "mic_gain": 1.0,             # volume boost for quiet microphones (1.0 = none)
+    "tidy_text": True,           # capitalise, fix "I", add . or ? before sending
     "tts_voice_id": None,        # None = system default voice
     "tts_rate": 175,             # words per minute
     "tts_volume": 1.0,           # 0..1
-    "silence_timeout": 1.6,      # seconds of silence before the message is sent
+    "silence_timeout": 3.0,      # fallback: send after this much silence if you never say "send it"
     "listen_timeout": 8.0,       # seconds of silence before returning to standby
     "overlay_opacity": 0.9,
     "read_responses": True,
@@ -60,9 +73,38 @@ def _merge(base, override):
 def load():
     try:
         with open(CONFIG_FILE, "r", encoding="utf-8") as fh:
-            return _merge(DEFAULTS, json.load(fh))
+            saved = json.load(fh)
     except (FileNotFoundError, json.JSONDecodeError):
         return deepcopy(DEFAULTS)
+    cfg = _merge(DEFAULTS, saved)
+    version = saved.get("config_version", 1)
+    if version < 2 and cfg["model_path"] == "models/vosk-model-small-en-us-0.15":
+        # Older versions saved the small model's path explicitly; switch to "auto" once so a better
+        # model, if installed, is used. After this the user's own choice in Settings is respected.
+        cfg["model_path"] = "auto"
+    if version < 3 and abs(float(cfg["silence_timeout"]) - 1.6) < 1e-6:
+        cfg["silence_timeout"] = 3.0   # the old 1.6 s cut sentences short
+    cfg["config_version"] = 3
+    return cfg
+
+
+def resolve_model(value):
+    """Turn the model_path setting into a real folder. 'auto' picks the best model that is installed."""
+    if value in (None, "", "auto"):
+        for name in MODEL_PREFERENCE:
+            candidate = BASE_DIR / "models" / name
+            if candidate.exists():
+                return candidate
+        return BASE_DIR / "models" / MODEL_PREFERENCE[-1]   # not installed; used in the error message
+    path = Path(value)
+    return path if path.is_absolute() else BASE_DIR / path
+
+
+def list_models():
+    folder = BASE_DIR / "models"
+    if not folder.exists():
+        return []
+    return sorted(d.name for d in folder.iterdir() if d.is_dir())
 
 
 def save(cfg):

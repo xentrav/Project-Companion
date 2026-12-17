@@ -107,7 +107,7 @@ class EngineFlow(unittest.TestCase):
         self.assertEqual(e._buf, ["write a poem"])
         e._last_activity -= 10                        # simulate silence
         e._listen_step(None)                          # -> dispatch
-        self.assertEqual(self.sent, ["Write a poem"])
+        self.assertEqual(self.sent, ["Write a poem."])
         self.assertEqual(self.spoken, ["Here is a poem. It has two lines."])
         self.assertIn("speaking", self.states)
         self.assertEqual(e.state, "listening")        # short follow-up window
@@ -154,14 +154,61 @@ class EngineFlow(unittest.TestCase):
         self.assertTrue(e._enabled)
         self.assertEqual(e._buf, ["how do i shut down windows"])
 
-    def test_sleep_phrase_returns_to_standby(self):
+    def test_sleep_phrase_turns_it_off(self):
         e = self.e
         e._wake_rec = FakeWake()
         e._full_rec = FakeFull(["go to sleep"])
+        e._enabled = True
         e._enter_listening()
         e._listen_step(b"\0" * 8000)
-        self.assertEqual(e.state, "standby")
+        self.assertFalse(e._enabled)
         self.assertEqual(self.sent, [])
+
+    def test_message_waits_for_send_phrase_across_fragments(self):
+        e = self.e
+        e._wake_rec = FakeWake()
+        e._full_rec = FakeFull(["write a story", "about a robot", "send it"])
+        e._enabled = True
+        e._enter_listening()
+        e._listen_step(b"\0" * 8000)
+        e._listen_step(b"\0" * 8000)
+        self.assertEqual(self.sent, [])                      # fragments alone are not sent
+        e._last_activity -= 2.0                              # a 2 s pause is shorter than the 3 s default
+        e._listen_step(None)
+        self.assertEqual(self.sent, [])
+        e._listen_step(b"\0" * 8000)                         # "send it"
+        self.assertEqual(self.sent, ["Write a story about a robot."])
+
+    def test_send_phrase_at_end_of_sentence(self):
+        e = self.e
+        e._wake_rec = FakeWake()
+        e._full_rec = FakeFull(["what is the capital of france send it"])
+        e._enabled = True
+        e._enter_listening()
+        e._listen_step(b"\0" * 8000)
+        self.assertEqual(self.sent, ["What is the capital of france?"])
+
+    def test_cancel_clears_the_message(self):
+        e = self.e
+        e._wake_rec = FakeWake()
+        e._full_rec = FakeFull(["write a story", "never mind"])
+        e._enabled = True
+        e._enter_listening()
+        e._listen_step(b"\0" * 8000)
+        e._listen_step(b"\0" * 8000)
+        self.assertEqual(e._buf, [])
+        self.assertEqual(self.sent, [])
+
+    def test_long_silence_still_sends_as_fallback(self):
+        e = self.e
+        e._wake_rec = FakeWake()
+        e._full_rec = FakeFull(["hello there"])
+        e._enabled = True
+        e._enter_listening()
+        e._listen_step(b"\0" * 8000)
+        e._last_activity -= 4.0
+        e._listen_step(None)
+        self.assertEqual(self.sent, ["Hello there."])
 
     def test_no_copy_shortcut_still_sends(self):
         self.cfg["apps"]["chatgpt"]["copy_keys"] = ""
@@ -171,7 +218,7 @@ class EngineFlow(unittest.TestCase):
         e._enter_listening()
         e._buf = ["hello"]
         e._dispatch_message()
-        self.assertEqual(self.sent, ["Hello"])
+        self.assertEqual(self.sent, ["Hello."])
         self.assertEqual(self.spoken, [])
 
     def test_fail_reports_off(self):

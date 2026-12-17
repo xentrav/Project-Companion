@@ -182,7 +182,22 @@ class SettingsDialog(QDialog):
         form.addRow("Microphone", self.mic)
 
         self.sens = self._slider(0, 100, int(cfg["mic_sensitivity"] * 100))
-        form.addRow("Mic sensitivity", self.sens)
+        self.sens.setToolTip("Noise filter used only while waiting for the wake phrase. It is never applied while dictating.")
+        form.addRow("Wake-word noise filter", self.sens)
+        self.gain = self._slider(100, 400, int(cfg.get("mic_gain", 1.0) * 100))
+        self.gain.setToolTip("Boosts a quiet microphone (100% = no boost). Helps recognition accuracy.")
+        form.addRow("Mic boost", self.gain)
+
+        self.model = QComboBox()
+        self.model.addItem("Automatic (best installed)", "auto")
+        for name in config.list_models():
+            self.model.addItem(name, f"models/{name}")
+        idx = self.model.findData(cfg.get("model_path", "auto"))
+        if idx < 0:
+            self.model.addItem(str(cfg["model_path"]), cfg["model_path"])
+            idx = self.model.count() - 1
+        self.model.setCurrentIndex(idx)
+        form.addRow("Speech model", self.model)
 
         self.voice = QComboBox()
         self.voice.addItem("System default", None)
@@ -203,11 +218,15 @@ class SettingsDialog(QDialog):
         form.addRow("", test)
 
         self.silence = QDoubleSpinBox()
-        self.silence.setRange(0.8, 6.0)
+        self.silence.setRange(0.8, 10.0)
         self.silence.setSingleStep(0.2)
         self.silence.setValue(float(cfg["silence_timeout"]))
         self.silence.setSuffix(" s")
+        self.silence.setToolTip("Fallback only: your message is also sent when you say one of the send phrases.")
         form.addRow("Send after silence", self.silence)
+        self.send = QLineEdit(", ".join(cfg.get("send_phrases", ["send it"])))
+        self.send.setToolTip("Say one of these (comma-separated) when your message is finished.")
+        form.addRow("Send phrase(s)", self.send)
 
         self.opacity = self._slider(30, 100, int(cfg["overlay_opacity"] * 100))
         form.addRow("Overlay opacity", self.opacity)
@@ -257,6 +276,10 @@ class SettingsDialog(QDialog):
         cfg["wake_phrase"] = self.wake.text().strip().lower() or "hey companion"
         cfg["mic_device"] = self.mic.currentData()
         cfg["mic_sensitivity"] = self.sens.value() / 100
+        cfg["mic_gain"] = self.gain.value() / 100
+        cfg["model_path"] = self.model.currentData()
+        cfg["send_phrases"] = [p.strip().lower() for p in self.send.text().split(",") if p.strip()] or ["send it"]
+        cfg["config_version"] = 3
         cfg["tts_voice_id"] = self.voice.currentData()
         cfg["tts_rate"] = self.rate.value()
         cfg["tts_volume"] = self.volume.value() / 100

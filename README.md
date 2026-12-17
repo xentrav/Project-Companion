@@ -12,9 +12,9 @@ A local, offline voice companion for Windows. Say a wake phrase, speak a message
   grey = off, blue = standby, green = listening, amber = working, purple = speaking.
 - **System tray**: enable/disable listening, choose the target app, open Claude or ChatGPT, stop speaking, start with Windows, Settings, quit.
 - **Opening Claude / ChatGPT**: uses an already-open window first, then clicks the app's **system-tray icon** (including the hidden-icons flyout), and only then launches it or falls back to Start-menu search. Can be turned off in Settings.
-- **Dictation**: pastes your words into the app's prompt box and presses Enter after a short silence.
+- **Dictation**: waits for you to finish. Say **"send it"** when your message is done (or end your sentence with it). It pastes your words into the app's prompt box and presses Enter. If you never say it, it sends after 3 seconds of silence. Say **"cancel that"** to throw the message away. Text is tidied (capital letters, "I", a full stop or question mark).
 - **Reads replies aloud** with the built-in Windows voices (offline).
-- **Settings window**: wake phrase, shut-down phrase(s), tray-first option, microphone, mic sensitivity, voice, speaking speed and volume, send-after-silence delay, overlay opacity, app launch paths, copy-reply shortcuts.
+- **Settings window**: wake phrase, shut-down phrase(s), send phrase(s), speech model, microphone, mic boost, wake-word noise filter, voice, speaking speed and volume, send-after-silence delay, overlay opacity, tray-first option, app launch paths, copy-reply shortcuts.
 
 ## Voice commands (say the wake phrase first)
 Sleep and shut-down phrases only count when they are the whole sentence, so "how do I shut down Windows" is treated as a normal message.
@@ -25,7 +25,9 @@ Sleep and shut-down phrases only count when they are the whole sentence, so "how
 | "ask Claude ..." / "ask ChatGPT ..." | sends that message to that app |
 | anything else | dictated and sent to the current target |
 | "read that again" | re-reads the last reply |
-| "go to sleep" / "stop listening" | back to standby (mic stays open for the wake phrase) |
+| "send it" | sends the message you have dictated so far |
+| "cancel that" / "never mind" | discards the message |
+| "go to sleep" / "stop listening" | **fully off** (same as shut down) |
 | "shut down" / "turn off" | **fully off**: microphone closed until you press Start or tick Listening enabled |
 
 ## Install (Windows 10/11, 64-bit)
@@ -52,6 +54,23 @@ The installer verifies downloads only through HTTPS from the official sources ab
 3. Download `vosk-model-small-en-us-0.15` from alphacephei.com/vosk/models, unzip it into `models/` so the path is `models/vosk-model-small-en-us-0.15`.
 4. `python main.py`, then right-click the tray icon and tick **Listening enabled**.
 5. Open **Settings** to set the launch path for each app (blank = Start-menu search) and the **copy-reply shortcut** (see below).
+
+## Speech accuracy
+- The default model is small and fast, so it can mishear words. The installer offers an optional **more accurate model** (~130 MB); the app uses the best installed model automatically (Settings > Speech model to override).
+- The noise filter only applies while waiting for the wake phrase. While you dictate, nothing is filtered, so quiet words are not cut off.
+- A quiet microphone is the most common cause of mistakes: raise **Mic boost** in Settings.
+
+## Verifying your download
+Nothing is trusted blindly. The installer and `Verify.bat` check:
+- **App files**: every file is compared with `SHA256SUMS.txt` (SHA-256). A downloaded copy that doesn't match is never installed.
+- **get-pip.py**: fetched from a pinned commit of the official `pypa/get-pip` repository and must match a pinned SHA-256, otherwise it is deleted.
+- **Python**: its executables must carry a valid code signature from the Python Software Foundation (otherwise you are asked).
+- **Archives**: any zip with unsafe paths (`..`, absolute paths) is refused before extracting.
+- **Speech models**: checked for the expected structure; their SHA-256 is recorded, and you are warned if a model differs from the copy you downloaded last time.
+- Every download is logged with size and SHA-256 in `install-verification.txt`.
+
+Run **`Verify.bat`** any time to re-check the installed files. It also lists files that are not part of the release.
+`SHA256SUMS.txt` protects against corrupted or partly modified downloads. To be sure the manifest itself is genuine, compare the SHA-256 it prints with the value the author gave you separately (it changes with every release). Python packages from PyPI are fetched over HTTPS but are not hash-pinned, and the speech models have no publisher checksum to compare against.
 
 ## Privacy and the "no internet" rule
 - No audio is saved. No transcripts are saved. Only settings are stored, in `%APPDATA%\ProjectCompanion\config.json`.

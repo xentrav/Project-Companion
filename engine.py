@@ -12,17 +12,17 @@ import json
 import queue
 import re
 import time
-from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
 
+import audio
 import automation
 import commands
+import config
 import tts
 
 SAMPLE_RATE = 16000
 BLOCK = 4000  # 0.25 s of audio
-BASE_DIR = Path(__file__).resolve().parent
 
 
 def clean_for_speech(text, limit):
@@ -50,6 +50,7 @@ class VoiceEngine(QThread):
         self._reload = True
         self._muted = False
         self._interrupt = False
+        self._gate = audio.NoiseGate()
         self._q = queue.Queue(maxsize=60)
         self._buf = []
         self._last_partial = ""
@@ -102,16 +103,13 @@ class VoiceEngine(QThread):
         except queue.Empty:
             pass
 
-    def _gate(self, block):
-        """Noise gate driven by the mic sensitivity setting."""
-        import numpy as np
-        sens = float(self.cfg.get("mic_sensitivity", 0.75))
-        threshold = (1.0 - sens) * 400.0
-        if threshold <= 0:
-            return block
-        samples = np.frombuffer(block, dtype=np.int16).astype(np.float32)
-        if samples.size == 0 or float(np.sqrt(np.mean(samples ** 2))) < threshold:
-            return bytes(len(block))
+    def _prep(self, block):
+        """Mic boost for every block; the noise filter only in standby (wake-word detection).
+        While dictating, audio is never gated, so quiet words and word endings are not cut off."""
+        block = audio.apply_gain(block, float(self.cfg.get("mic_gain", 1.0)))
+        if self.state == "standby":
+            threshold = (1.0 - float(self.cfg.get("mic_sensitivity", 0.75))) * 400.0
+            block = self._gate.process(block, threshold)
         return block
 
     def _open_stream(self):
@@ -133,9 +131,7 @@ class VoiceEngine(QThread):
         return stream
 
     def _build_recognizers(self):
-        path = Path(self.cfg["model_path"])
-        if not path.is_absolute():
-            path = BASE_DIR / path
+        path = config.resolve_model(self.cfg["model_path"])
         if not path.exists():
             raise FileNotFoundError(
                 f"Speech model not found at {path}. Run Install.bat, or see README.md to download it."
@@ -147,11 +143,18 @@ class VoiceEngine(QThread):
         wake = self.cfg["wake_phrase"].lower().strip()
         self._wake_rec = KaldiRecognizer(self._model, SAMPLE_RATE, json.dumps([wake, "[unk]"]))
         self._full_rec = KaldiRecognizer(self._model, SAMPLE_RATE)
+        try:  # wait longer before a pause ends a phrase (not available in every Vosk version)
+            import vosk
+            self._full_rec.SetEndpointerMode(vosk.EndpointerMode.LONG)
+            self._full_rec.SetEndpointerDelays(5.0, float(self.cfg.get("endpoint_delay", 1.2)), 30.0)
+        except Exception:
+            pass
 
     def _enter_standby(self):
         self._buf = []
         if self._wake_rec:
             self._wake_rec.Reset()
+        self._gate.reset()
         self._drain()
         self._set_state("standby")
         self.heard.emit("")
@@ -163,7 +166,7 @@ class VoiceEngine(QThread):
         self._last_activity = time.time()
         self._drain()
         self._set_state("listening")
-        self.heard.emit("Listening...")
+        self.heard.emit("Listening... say \"send it\" when done")
 
     # ---- main loop ----
     def run(self):
@@ -206,9 +209,9 @@ class VoiceEngine(QThread):
             except queue.Empty:
                 block = None
             if self.state == "standby" and block is not None:
-                self._standby_step(self._gate(block))
+                self._standby_step(self._prep(block))
             elif self.state == "listening":
-                self._listen_step(self._gate(block) if block is not None else None)
+                self._listen_step(self._prep(block) if block is not None else None)
         if stream:
             stream.close()
 
@@ -247,15 +250,24 @@ class VoiceEngine(QThread):
     def _on_text(self, text):
         self._last_activity = time.time()
         kind, value = commands.parse(
-            text, bool(self._buf), self.cfg["sleep_phrases"], self.cfg.get("shutdown_phrases", [])
+            text, bool(self._buf), self.cfg.get("sleep_phrases", []), self.cfg.get("shutdown_phrases", []),
+            self.cfg.get("send_phrases", []), self.cfg.get("cancel_phrases", []),
         )
         if kind == "shutdown":
             self._buf = []
             self.said.emit("Shutting down.")
             self._enabled = False   # the main loop closes the microphone and switches to Off
             return
-        if kind == "sleep":
-            self._enter_standby()
+        if kind == "cancel":
+            self._buf = []
+            self.heard.emit("")
+            self.said.emit("Message cancelled.")
+            return
+        if kind == "send":
+            if value:
+                self._on_text(value)
+            if self._enabled and self._buf:
+                self._dispatch_message()
             return
         if kind == "open":
             self._open_app(value)
@@ -289,7 +301,8 @@ class VoiceEngine(QThread):
         self._buf = []
         if not text:
             return
-        text = text[0].upper() + text[1:]
+        if self.cfg.get("tidy_text", True):
+            text = commands.tidy(text)
         app = self._app()
         self.heard.emit(text)
         self._set_state("busy")
