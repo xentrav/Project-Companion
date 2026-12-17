@@ -160,22 +160,51 @@ def activate(app, wait=15.0):
         time.sleep(0.2)
 
 
-def send_message(app, text):
-    """Paste the text into the prompt box and press Enter."""
+def send_message(app, text, before_submit=None):
+    """Paste the text into the prompt box and press Enter. before_submit() runs just before Enter."""
     activate(app)
     _clip().copy(text)
     _hotkey("ctrl+v")
     time.sleep(0.3)
+    if before_submit:
+        try:
+            before_submit()
+        except Exception:
+            pass
     _pg().press("enter")
 
 
-def grab_response(app):
-    """Copy the latest reply using the app's copy shortcut. Returns None if the app isn't focused."""
+def idle_seconds():
+    """Seconds since the last keyboard/mouse input (Windows). Returns a large number if unknown."""
+    try:
+        import ctypes
+
+        class LASTINPUTINFO(ctypes.Structure):
+            _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+
+        info = LASTINPUTINFO()
+        info.cbSize = ctypes.sizeof(info)
+        if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
+            return 0.0
+        return ((ctypes.windll.kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF) / 1000.0
+    except Exception:
+        return 999.0
+
+
+def grab_response(app, refocus=False):
+    """Copy the latest reply using the app's copy shortcut. Returns None if it could not be done.
+    If the app is not in front it is only brought forward when refocus is allowed AND you have been idle
+    for 3 seconds, so keystrokes never land in a window you are typing in."""
     keys = (app.get("copy_keys") or "").strip()
     if not keys:
         return None
     if not is_active(app):
-        return None  # never send shortcuts to some other window
+        if not (refocus and idle_seconds() >= 3.0):
+            return None
+        try:
+            activate(app)
+        except Exception:
+            return None
     clip = _clip()
     clip.copy(_SENTINEL)
     _hotkey(keys)
@@ -185,18 +214,79 @@ def grab_response(app):
 
 
 def wait_for_response(app, cfg, before, should_abort):
-    """Poll the copy shortcut until the reply stops changing. Returns the reply text ('' if none)."""
-    deadline = time.time() + float(cfg.get("response_wait_max", 120))
+    """Poll the copy shortcut until the reply stops changing. Returns the reply text, or '' if nothing
+    was captured (shortcut missing/not working, or no reply within the time limit)."""
+    start = time.time()
+    deadline = start + float(cfg.get("response_wait_max", 120))
     interval = float(cfg.get("poll_interval", 2.0))
     needed = int(cfg.get("stable_polls", 3))
+    first_timeout = float(cfg.get("first_text_timeout", 30))
+    refocus = bool(cfg.get("refocus_for_reply", True))
     time.sleep(3.0)
-    last, stable = "", 0
+    last, stable, got_any = "", 0, False
     while time.time() < deadline and not should_abort():
-        text = grab_response(app)
+        text = grab_response(app, refocus)
         if text and text != before:
+            got_any = True
             stable = stable + 1 if text == last else 0
             last = text
             if stable >= needed:
                 return last
+        if not got_any and time.time() - start > first_timeout:
+            return ""   # the shortcut is not producing anything; let the caller try the fallback
+        time.sleep(interval)
+    return last
+
+
+# ---- fallback: read the reply straight from the app window (UI Automation) ----
+def read_window_lines(app):
+    """All text lines currently visible in the app window, or None if they can't be read."""
+    try:
+        from pywinauto import Desktop
+        for win in Desktop(backend="uia").windows(visible_only=True):
+            if _is_target(win.window_text(), app):
+                lines = []
+                for element in win.descendants(control_type="Text"):
+                    text = (element.window_text() or "").strip()
+                    if text:
+                        lines.append(text)
+                return lines
+    except Exception:
+        pass
+    return None
+
+
+def extract_new_text(baseline, current, sent_text):
+    """Text that appeared after the message was sent, minus the user's own message and duplicates."""
+    known = set(baseline)
+    sent = " ".join(sent_text.lower().split())
+    out, seen = [], set()
+    for line in current:
+        t = line.strip()
+        low = " ".join(t.lower().split())
+        if len(t) < 2 or t in known or t in seen:
+            continue
+        if low in sent or (len(sent) > 3 and sent in low):
+            continue   # this is the message we just sent
+        seen.add(t)
+        out.append(t)
+    return "\n".join(out)
+
+
+def wait_for_response_uia(app, cfg, baseline, sent_text, should_abort):
+    deadline = time.time() + float(cfg.get("response_wait_max", 120))
+    interval = max(float(cfg.get("poll_interval", 2.0)), 2.0)
+    needed = int(cfg.get("stable_polls", 3))
+    time.sleep(3.0)
+    last, stable = "", 0
+    while time.time() < deadline and not should_abort():
+        current = read_window_lines(app)
+        if current is not None:
+            text = extract_new_text(baseline, current, sent_text)
+            if len(text.split()) >= 2:
+                stable = stable + 1 if text == last else 0
+                last = text
+                if stable >= needed:
+                    return last
         time.sleep(interval)
     return last

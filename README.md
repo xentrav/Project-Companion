@@ -81,11 +81,14 @@ Run **`Verify.bat`** any time to re-check the installed files. It also lists fil
 - Claude and ChatGPT themselves still use the internet; this app only types into them.
 - The mic must be open in standby to hear the wake phrase. Disable listening from the tray to close it completely.
 
-## Reading replies: the copy-reply shortcut
-The apps don't offer a clean way to read their output, so the app triggers each app's "copy last reply"
-shortcut, waits for the text to stop changing, then reads the clipboard. ChatGPT is pre-set to `ctrl+shift+c`.
-For Claude, enter whatever shortcut your version uses in Settings. If it's blank, messages are still sent
-but replies are not read. Note that this uses your clipboard.
+## Reading replies aloud
+The apps don't offer a clean way to read their output, so the app uses two methods, in this order:
+1. **Copy-reply shortcut** (Settings): it presses the app's "copy last reply" shortcut, waits for the text to stop changing, then reads the clipboard. Both apps are pre-set to `ctrl+shift+c`. (For Claude this comes from community shortcut guides, not an official Anthropic page, so check it works on your version.) This uses your clipboard.
+2. **Window-text fallback** (experimental, on by default): if the shortcut captures nothing within 30 seconds, the app reads the new text that appeared in the app window after you sent your message (Windows UI Automation).
+
+While waiting, the overlay shows what it is doing. If neither method works it says **"No reply captured. Check the copy-reply shortcut in Settings."** instead of staying silent.
+To copy the reply, the app may need to be in front. It brings the app forward only if you have not used the keyboard or mouse for 3 seconds (Settings > "Bring the app to the front...").
+Say **"read that again"** to hear the last reply a second time.
 
 ## Safety
 - Keystrokes are only sent when the target app's window is in front (browser windows are excluded).

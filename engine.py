@@ -304,20 +304,31 @@ class VoiceEngine(QThread):
         if self.cfg.get("tidy_text", True):
             text = commands.tidy(text)
         app = self._app()
+        self._interrupt = False   # a stale "stop speaking" must not cancel this reply
         self.heard.emit(text)
         self._set_state("busy")
         self.said.emit(f"Sending to {app['label']}...")
         reply = ""
+        label = app["label"]
+        abort = lambda: self._stop or not self._enabled or self._interrupt  # noqa: E731
+        shortcut = bool((app.get("copy_keys") or "").strip())
+        use_window = bool(self.cfg.get("uia_fallback", True))
+        snapshot = {}
         try:
-            before = automation.grab_response(app) or ""
-            automation.send_message(app, text)
-            if (app.get("copy_keys") or "").strip():
-                self.said.emit(f"Waiting for {app['label']}...")
-                reply = automation.wait_for_response(
-                    app, self.cfg, before, lambda: self._stop or not self._enabled
-                )
-            else:
-                self.said.emit("Sent. Set a copy shortcut in Settings so I can read replies.")
+            refocus = bool(self.cfg.get("refocus_for_reply", True))
+            before = (automation.grab_response(app, refocus) or "") if shortcut else ""
+            automation.send_message(
+                app, text,
+                before_submit=(lambda: snapshot.update(lines=automation.read_window_lines(app))) if use_window else None,
+            )
+            self.said.emit(f"Waiting for {label}...")
+            if shortcut:
+                reply = automation.wait_for_response(app, self.cfg, before, abort)
+            if not reply and use_window and snapshot.get("lines") is not None and not abort():
+                self.said.emit(f"Reading {label}'s reply from the window...")
+                reply = automation.wait_for_response_uia(app, self.cfg, snapshot["lines"], text, abort)
+            if not reply and not abort():
+                self.said.emit("No reply captured. Check the copy-reply shortcut in Settings.")
         except Exception as exc:
             self.error.emit(str(exc))
         self._last_reply = reply or self._last_reply

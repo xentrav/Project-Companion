@@ -84,16 +84,18 @@ class EngineFlow(unittest.TestCase):
         self.e.error.connect(self.errors.append)
         self.e.said.connect(self.said.append)
         self.sent, self.spoken = [], []
-        self._orig = (automation.grab_response, automation.send_message,
-                      automation.wait_for_response, tts.speak)
-        automation.grab_response = lambda app: ""
-        automation.send_message = lambda app, text: self.sent.append(text)
+        self._orig = (automation.grab_response, automation.send_message, automation.wait_for_response,
+                      automation.read_window_lines, automation.wait_for_response_uia, tts.speak)
+        automation.grab_response = lambda app, refocus=False: ""
+        automation.send_message = lambda app, text, before_submit=None: self.sent.append(text)
         automation.wait_for_response = lambda *a, **k: "Here is **a poem**. It has `two` lines."
+        automation.read_window_lines = lambda app: None
+        automation.wait_for_response_uia = lambda *a, **k: ""
         tts.speak = lambda cfg, text, stop=None: self.spoken.append(text)
 
     def tearDown(self):
-        (automation.grab_response, automation.send_message,
-         automation.wait_for_response, tts.speak) = self._orig
+        (automation.grab_response, automation.send_message, automation.wait_for_response,
+         automation.read_window_lines, automation.wait_for_response_uia, tts.speak) = self._orig
 
     def test_full_flow(self):
         e = self.e
@@ -220,6 +222,45 @@ class EngineFlow(unittest.TestCase):
         e._dispatch_message()
         self.assertEqual(self.sent, ["Hello."])
         self.assertEqual(self.spoken, [])
+
+    def test_no_reply_captured_is_reported_not_silent(self):
+        automation.wait_for_response = lambda *a, **k: ""
+        e = self.e
+        e._enabled = True
+        e._wake_rec = FakeWake()
+        e._full_rec = FakeFull([])
+        e._enter_listening()
+        e._buf = ["hello"]
+        e._dispatch_message()
+        self.assertEqual(self.spoken, [])
+        self.assertTrue(any("No reply captured" in m for m in self.said))
+
+    def test_window_text_fallback_is_used_when_shortcut_fails(self):
+        automation.wait_for_response = lambda *a, **k: ""
+        automation.send_message = lambda app, text, before_submit=None: (
+            self.sent.append(text), before_submit and before_submit())
+        automation.read_window_lines = lambda app: ["old line"]
+        automation.wait_for_response_uia = lambda *a, **k: "A reply read from the window."
+        e = self.e
+        e._enabled = True
+        e._wake_rec = FakeWake()
+        e._full_rec = FakeFull([])
+        e._enter_listening()
+        e._buf = ["hello"]
+        e._dispatch_message()
+        self.assertEqual(self.spoken, ["A reply read from the window."])
+        self.assertFalse(any("No reply captured" in m for m in self.said))
+
+    def test_stale_stop_speaking_does_not_cancel_next_reply(self):
+        e = self.e
+        e._enabled = True
+        e._wake_rec = FakeWake()
+        e._full_rec = FakeFull([])
+        e.stop_speaking()
+        e._enter_listening()
+        e._buf = ["hello"]
+        e._dispatch_message()
+        self.assertEqual(len(self.spoken), 1)
 
     def test_fail_reports_off(self):
         self.e._fail("boom")

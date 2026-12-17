@@ -41,6 +41,13 @@
 - Verification: `SHA256SUMS.txt` + `tools/make_manifest.py`, `Verify.bat`, installer checks (manifest, pinned get-pip, Python signature, zip-slip, model structure, TOFU change warning, `install-verification.txt`). 17 checks run in PowerShell 7 on Linux.
 - **Release routine:** edit files -> `python tools/make_manifest.py` -> `python -m unittest discover -s tests` (the manifest test fails if stale) -> commit -> push.
 
+## Fixed (v0.5.1) - replies not read aloud
+- Cause: Claude's copy-reply shortcut was blank by default, so replies were never captured (and the app stayed silent about it).
+- Claude now defaults to `ctrl+shift+c` (existing configs migrated, config_version 4).
+- Shortcut polling gives up after 30 s if it captures nothing; then the window-text fallback (pywinauto/UIA) tries.
+- Overlay now says "No reply captured..." instead of silence; refocus only when the user has been idle 3 s; stale "stop speaking" flag no longer cancels the next reply wait.
+- 61 tests (fake clock for the polling logic).
+
 ## NOT yet tested on real Windows (do this first)
 - The installer end to end (embeddable Python + get-pip + packages, pywin32 under embeddable Python, firewall rule, shortcuts).
 - Wake phrase reliability with the small Vosk model (try other phrases; adjust mic sensitivity).
@@ -48,7 +55,7 @@
 - Python embeddable zip signature check (assumed signed by the PSF; if not, the installer asks instead of failing).
 - Dictation behaviour with the real microphone: tune Send-after-silence, Mic boost and the model.
 - Tray-first opening: pywinauto/UI Automation names and layout differ between Windows 10 and 11; adjust `_scan_tray_buttons` / `tray_button_matches` in `automation.py` if it can't find the icons (it falls back to launch/search safely).
-- Copy-reply shortcut for Claude desktop (unknown; may need UI Automation via pywinauto instead).
+- Copy-reply shortcut for Claude desktop (`ctrl+shift+c` per community guides) and the UIA window-text fallback: both need a real test.
 - Launching the Microsoft Store version of ChatGPT (may need a `shell:AppsFolder\...` launch path).
 - pyttsx3 inside a worker thread.
 

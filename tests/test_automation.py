@@ -86,5 +86,64 @@ class OpenOrder(unittest.TestCase):
         self.assertEqual(self.calls, ["launch"])
 
 
+class FakeClock:
+    def __init__(self):
+        self.t = 0.0
+
+    def time(self):
+        return self.t
+
+    def sleep(self, seconds):
+        self.t += seconds
+
+
+class ReplyCapture(unittest.TestCase):
+    def setUp(self):
+        self.clock = FakeClock()
+        self._time, self._grab = automation.time, automation.grab_response
+        automation.time = self.clock
+        self.cfg = {"response_wait_max": 120, "poll_interval": 2.0, "stable_polls": 3, "first_text_timeout": 30}
+
+    def tearDown(self):
+        automation.time, automation.grab_response = self._time, self._grab
+
+    def test_streaming_reply_is_returned_once_it_stops_changing(self):
+        texts = iter(["Hel", "Hello wor", "Hello world", "Hello world", "Hello world", "Hello world"] + ["Hello world"] * 20)
+        automation.grab_response = lambda app, refocus=False: next(texts)
+        self.assertEqual(automation.wait_for_response(CLAUDE, self.cfg, "", lambda: False), "Hello world")
+
+    def test_old_reply_is_ignored(self):
+        automation.grab_response = lambda app, refocus=False: "previous answer"
+        self.assertEqual(automation.wait_for_response(CLAUDE, self.cfg, "previous answer", lambda: False), "")
+        self.assertLess(self.clock.t, 60)      # gave up after ~30 s, not the full 120 s
+
+    def test_broken_shortcut_gives_up_early(self):
+        automation.grab_response = lambda app, refocus=False: ""
+        self.assertEqual(automation.wait_for_response(CLAUDE, self.cfg, "", lambda: False), "")
+        self.assertLess(self.clock.t, 60)
+
+    def test_abort_stops_waiting(self):
+        automation.grab_response = lambda app, refocus=False: ""
+        self.assertEqual(automation.wait_for_response(CLAUDE, self.cfg, "", lambda: True), "")
+
+
+class WindowTextFallback(unittest.TestCase):
+    def test_new_text_excludes_old_lines_and_the_users_own_message(self):
+        baseline = ["Claude", "New chat", "Earlier message"]
+        current = baseline + ["What is the capital of France?", "The capital of France is Paris.", "Copy", "x"]
+        out = automation.extract_new_text(baseline, current, "What is the capital of France?")
+        self.assertEqual(out, "The capital of France is Paris.\nCopy")
+
+    def test_duplicates_removed_and_order_kept(self):
+        out = automation.extract_new_text([], ["Line one here", "Line two here", "Line one here"], "zzz")
+        self.assertEqual(out, "Line one here\nLine two here")
+
+    def test_unreadable_window_returns_none(self):
+        self.assertIsNone(automation.read_window_lines(CLAUDE))     # pywinauto/Windows not available here
+
+    def test_idle_seconds_is_safe_off_windows(self):
+        self.assertGreater(automation.idle_seconds(), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -15,7 +15,7 @@ APP_DIR = Path(os.environ.get("APPDATA", Path.home())) / "ProjectCompanion"
 CONFIG_FILE = APP_DIR / "config.json"
 
 DEFAULTS = {
-    "config_version": 3,
+    "config_version": 4,
     "wake_phrase": "hey companion",
     "sleep_phrases": ["go to sleep", "stop listening"],       # these and shutdown_phrases both switch fully OFF
     "shutdown_phrases": ["shut down", "turn off"],            # (microphone closed until you press Start)
@@ -38,13 +38,16 @@ DEFAULTS = {
     "target": "claude",
     "response_wait_max": 120,    # give up waiting for a reply after this many seconds
     "poll_interval": 2.0,
+    "first_text_timeout": 30,    # give up on the copy shortcut if it captured nothing after this many seconds
+    "uia_fallback": True,        # if the shortcut captures nothing, read the reply text from the app window
+    "refocus_for_reply": True,   # bring the app to the front to copy its reply (only when you've been idle 3 s)
     "stable_polls": 3,           # reply is "done" when unchanged for this many polls
     "apps": {
         "claude": {
             "label": "Claude",
             "window_title": "Claude",
             "launch": "",        # path to the .exe or a shell: URI; blank = Start-menu search
-            "copy_keys": "",     # shortcut that copies the latest reply, e.g. ctrl+shift+c
+            "copy_keys": "ctrl+shift+c",  # shortcut that copies the latest reply
             "focus_keys": "",    # optional shortcut that focuses the prompt box
             "tray_first": True,  # try the system-tray icon before launching / searching
         },
@@ -84,7 +87,9 @@ def load():
         cfg["model_path"] = "auto"
     if version < 3 and abs(float(cfg["silence_timeout"]) - 1.6) < 1e-6:
         cfg["silence_timeout"] = 3.0   # the old 1.6 s cut sentences short
-    cfg["config_version"] = 3
+    if version < 4 and not cfg["apps"]["claude"]["copy_keys"].strip():
+        cfg["apps"]["claude"]["copy_keys"] = "ctrl+shift+c"   # Claude's "copy last response" shortcut
+    cfg["config_version"] = 4
     return cfg
 
 

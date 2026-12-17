@@ -235,6 +235,13 @@ class SettingsDialog(QDialog):
         self.read.setChecked(bool(cfg["read_responses"]))
         form.addRow("", self.read)
 
+        self.uia = QCheckBox("If the copy shortcut captures nothing, read the reply from the app window (experimental)")
+        self.uia.setChecked(bool(cfg.get("uia_fallback", True)))
+        form.addRow("", self.uia)
+        self.refocus = QCheckBox("Bring the app to the front to copy its reply (only after 3 s without keyboard/mouse use)")
+        self.refocus.setChecked(bool(cfg.get("refocus_for_reply", True)))
+        form.addRow("", self.refocus)
+
         self.tray_first = QCheckBox("Open Claude/ChatGPT from the system tray first, then fall back to launch/search")
         self.tray_first.setChecked(all(a.get("tray_first", True) for a in cfg["apps"].values()))
         form.addRow("", self.tray_first)
@@ -279,13 +286,15 @@ class SettingsDialog(QDialog):
         cfg["mic_gain"] = self.gain.value() / 100
         cfg["model_path"] = self.model.currentData()
         cfg["send_phrases"] = [p.strip().lower() for p in self.send.text().split(",") if p.strip()] or ["send it"]
-        cfg["config_version"] = 3
+        cfg["config_version"] = 4
         cfg["tts_voice_id"] = self.voice.currentData()
         cfg["tts_rate"] = self.rate.value()
         cfg["tts_volume"] = self.volume.value() / 100
         cfg["silence_timeout"] = self.silence.value()
         cfg["overlay_opacity"] = self.opacity.value() / 100
         cfg["read_responses"] = self.read.isChecked()
+        cfg["uia_fallback"] = self.uia.isChecked()
+        cfg["refocus_for_reply"] = self.refocus.isChecked()
         cfg["shutdown_phrases"] = [p.strip().lower() for p in self.shutdown.text().split(",") if p.strip()] or ["shut down"]
         for app in cfg["apps"].values():
             app["tray_first"] = self.tray_first.isChecked()
