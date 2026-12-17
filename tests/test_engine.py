@@ -17,14 +17,43 @@ _app = QCoreApplication.instance() or QCoreApplication([])
 
 
 class FakeWake:
+    """Final result contains the whole wake phrase."""
+
+    def Reset(self):
+        pass
+
+    def AcceptWaveform(self, block):
+        return True
+
+    def Result(self):
+        return json.dumps({"text": "hey companion"})
+
+    def PartialResult(self):
+        return json.dumps({"partial": ""})
+
+
+class FakeWakePartialOnly:
+    """Never finishes a result; only reports a partial that already looks like the phrase (the old bug)."""
+
     def Reset(self):
         pass
 
     def AcceptWaveform(self, block):
         return False
 
+    def Result(self):
+        return json.dumps({"text": ""})
+
     def PartialResult(self):
         return json.dumps({"partial": "hey companion"})
+
+
+class FakeWakeIncomplete(FakeWakePartialOnly):
+    def AcceptWaveform(self, block):
+        return True
+
+    def Result(self):
+        return json.dumps({"text": "hey [unk]"})
 
 
 class FakeFull:
@@ -86,6 +115,44 @@ class EngineFlow(unittest.TestCase):
         e._listen_step(None)
         self.assertEqual(e.state, "standby")          # then back to standby on its own
         self.assertEqual(self.errors, [])
+
+    def test_partial_result_never_wakes(self):
+        e = self.e
+        e._wake_rec = FakeWakePartialOnly()
+        e._full_rec = FakeFull([])
+        e._enter_standby()
+        for _ in range(5):
+            e._standby_step(b"\0" * 8000)
+        self.assertEqual(e.state, "standby")
+
+    def test_incomplete_phrase_never_wakes(self):
+        e = self.e
+        e._wake_rec = FakeWakeIncomplete()
+        e._full_rec = FakeFull([])
+        e._enter_standby()
+        e._standby_step(b"\0" * 8000)
+        self.assertEqual(e.state, "standby")
+
+    def test_shutdown_phrase_turns_it_off(self):
+        e = self.e
+        e._wake_rec = FakeWake()
+        e._full_rec = FakeFull(["shut down"])
+        e._enabled = True
+        e._enter_listening()
+        e._listen_step(b"\0" * 8000)
+        self.assertFalse(e._enabled)
+        self.assertEqual(self.sent, [])
+        self.assertIn("Shutting down.", self.said)
+
+    def test_shutdown_inside_a_sentence_is_dictation(self):
+        e = self.e
+        e._wake_rec = FakeWake()
+        e._full_rec = FakeFull(["how do i shut down windows"])
+        e._enabled = True
+        e._enter_listening()
+        e._listen_step(b"\0" * 8000)
+        self.assertTrue(e._enabled)
+        self.assertEqual(e._buf, ["how do i shut down windows"])
 
     def test_sleep_phrase_returns_to_standby(self):
         e = self.e

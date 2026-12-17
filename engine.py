@@ -213,14 +213,13 @@ class VoiceEngine(QThread):
             stream.close()
 
     def _standby_step(self, block):
+        """Only a FINAL recognition result containing the complete wake phrase wakes the app.
+        Partial results are ignored on purpose, so half a word or the first syllables never trigger it."""
         rec = self._wake_rec
-        wake = self.cfg["wake_phrase"].lower().strip()
         if rec.AcceptWaveform(block):
             text = json.loads(rec.Result()).get("text", "")
-        else:
-            text = json.loads(rec.PartialResult()).get("partial", "")
-        if wake and wake in text:
-            self._enter_listening()
+            if commands.contains_wake(text, self.cfg["wake_phrase"]):
+                self._enter_listening()
 
     def _listen_step(self, block):
         now = time.time()
@@ -247,7 +246,14 @@ class VoiceEngine(QThread):
     # ---- voice commands and sending ----
     def _on_text(self, text):
         self._last_activity = time.time()
-        kind, value = commands.parse(text, bool(self._buf), self.cfg["sleep_phrases"])
+        kind, value = commands.parse(
+            text, bool(self._buf), self.cfg["sleep_phrases"], self.cfg.get("shutdown_phrases", [])
+        )
+        if kind == "shutdown":
+            self._buf = []
+            self.said.emit("Shutting down.")
+            self._enabled = False   # the main loop closes the microphone and switches to Off
+            return
         if kind == "sleep":
             self._enter_standby()
             return

@@ -9,7 +9,8 @@ CONFIG_FILE = APP_DIR / "config.json"
 
 DEFAULTS = {
     "wake_phrase": "hey companion",
-    "sleep_phrases": ["go to sleep", "stop listening"],
+    "sleep_phrases": ["go to sleep", "stop listening"],       # back to standby (mic stays open for the wake phrase)
+    "shutdown_phrases": ["shut down", "turn off"],            # fully off: microphone closed
     "model_path": "models/vosk-model-small-en-us-0.15",
     "mic_device": None,          # None = system default
     "mic_sensitivity": 0.75,      # 0..1, higher = picks up quieter speech
@@ -32,6 +33,7 @@ DEFAULTS = {
             "launch": "",        # path to the .exe or a shell: URI; blank = Start-menu search
             "copy_keys": "",     # shortcut that copies the latest reply, e.g. ctrl+shift+c
             "focus_keys": "",    # optional shortcut that focuses the prompt box
+            "tray_first": True,  # try the system-tray icon before launching / searching
         },
         "chatgpt": {
             "label": "ChatGPT",
@@ -39,6 +41,7 @@ DEFAULTS = {
             "launch": "",
             "copy_keys": "ctrl+shift+c",
             "focus_keys": "",
+            "tray_first": True,
         },
     },
 }

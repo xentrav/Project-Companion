@@ -23,10 +23,19 @@
 - Worker thread is shut down cleanly on quit; declining the firewall UAC prompt no longer aborts the installer.
 - Engine state machine covered by tests with fake recognizers (`python -m unittest discover -s tests`, 14 tests).
 
+## Done (v0.4) - from user feedback
+- Wake phrase now needs the COMPLETE phrase in a FINAL recognition result (partials ignored), fixing "wakes on the first two letters".
+- Shut-down phrase(s) (default "shut down" / "turn off") fully switch off; sleep/shut-down must be the whole sentence.
+- Overlay: Stop/Start button, 20% smaller (240x102), clickable but never takes keyboard focus.
+- Logo (`branding.py`, `assets/icon.png|ico`, regenerate with `tools/make_icon.py`) on overlay, tray, settings window and shortcuts.
+- Opening Claude/ChatGPT: existing window -> system-tray icon (pywinauto UI Automation, visible tray then hidden-icons flyout) -> launch path / Start-menu search.
+- 30 unit tests.
+
 ## NOT yet tested on real Windows (do this first)
 - The installer end to end (embeddable Python + get-pip + packages, pywin32 under embeddable Python, firewall rule, shortcuts).
 - Wake phrase reliability with the small Vosk model (try other phrases; adjust mic sensitivity).
 - Window focus and paste/Enter into Claude desktop and ChatGPT desktop.
+- Tray-first opening: pywinauto/UI Automation names and layout differ between Windows 10 and 11; adjust `_scan_tray_buttons` / `tray_button_matches` in `automation.py` if it can't find the icons (it falls back to launch/search safely).
 - Copy-reply shortcut for Claude desktop (unknown; may need UI Automation via pywinauto instead).
 - Launching the Microsoft Store version of ChatGPT (may need a `shell:AppsFolder\...` launch path).
 - pyttsx3 inside a worker thread.

@@ -1,26 +1,32 @@
+<p align="center"><img src="assets/icon.png" width="96" alt="Project Companion logo"></p>
+
 # Project Companion
 
 A local, offline voice companion for Windows. Say a wake phrase, speak a message, and it types it into the
 **Claude** or **ChatGPT** desktop app, sends it, waits for the reply and reads it back to you.
 
 ## What it does
-- **Offline wake word** (default: "hey companion"). In standby only the wake phrase is recognised; nothing else is transcribed, shown or saved.
+- **Offline wake word** (default: "hey companion"). It wakes only when the **complete** phrase has been heard and recognised, never on the first syllables. Pause briefly after saying it. In standby nothing else is transcribed, shown or saved.
 - **Speech recognition**: Vosk, US English, fully offline.
-- **Overlay** (top-right, transparent, click-through, never steals focus): coloured dot for state, with "Heard" and "Saying" text beneath.
+- **Overlay** (top-right, small, never steals keyboard focus): the logo with a coloured state ring, a **Stop / Start button**, and "Heard" / "Saying" text beneath.
   grey = off, blue = standby, green = listening, amber = working, purple = speaking.
-- **System tray**: enable/disable listening, choose the target app, open Claude or ChatGPT, open Settings, quit.
+- **System tray**: enable/disable listening, choose the target app, open Claude or ChatGPT, stop speaking, start with Windows, Settings, quit.
+- **Opening Claude / ChatGPT**: uses an already-open window first, then clicks the app's **system-tray icon** (including the hidden-icons flyout), and only then launches it or falls back to Start-menu search. Can be turned off in Settings.
 - **Dictation**: pastes your words into the app's prompt box and presses Enter after a short silence.
 - **Reads replies aloud** with the built-in Windows voices (offline).
-- **Settings window**: wake phrase, microphone, mic sensitivity, voice, speaking speed and volume, send-after-silence delay, overlay opacity, app launch paths, copy-reply shortcuts.
+- **Settings window**: wake phrase, shut-down phrase(s), tray-first option, microphone, mic sensitivity, voice, speaking speed and volume, send-after-silence delay, overlay opacity, app launch paths, copy-reply shortcuts.
 
-## Voice commands (after the wake phrase)
+## Voice commands (say the wake phrase first)
+Sleep and shut-down phrases only count when they are the whole sentence, so "how do I shut down Windows" is treated as a normal message.
+
 | Say | Does |
 |---|---|
 | "open Claude" / "open ChatGPT" | switches target and opens/focuses that app |
 | "ask Claude ..." / "ask ChatGPT ..." | sends that message to that app |
 | anything else | dictated and sent to the current target |
 | "read that again" | re-reads the last reply |
-| "go to sleep" / "stop listening" | back to standby |
+| "go to sleep" / "stop listening" | back to standby (mic stays open for the wake phrase) |
+| "shut down" / "turn off" | **fully off**: microphone closed until you press Start or tick Listening enabled |
 
 ## Install (Windows 10/11, 64-bit)
 
@@ -62,7 +68,7 @@ but replies are not read. Note that this uses your clipboard.
 
 ## Safety
 - Keystrokes are only sent when the target app's window is in front (browser windows are excluded).
-- Emergency stop: slam the mouse into a screen corner (pyautogui failsafe), or quit from the tray.
+- Emergency stop: press **Stop** on the overlay, say the wake phrase then "shut down", slam the mouse into a screen corner (pyautogui failsafe), or quit from the tray.
 
 ## Development
 Run the tests with `python -m unittest discover -s tests`. They use fake recognizers, so they need neither a microphone nor Windows.

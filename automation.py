@@ -72,15 +72,73 @@ def launch(app):
         pg.press("enter")
 
 
-def activate(app, wait=15.0):
-    """Bring the app to the front, launching it first if needed."""
+_TRAY_SKIP = ("running window", "pinned", "running")
+_CHEVRON_KEYS = ("hidden icons", "notification chevron", "show hidden")
+
+
+def tray_button_matches(name, app):
+    """A tray icon's accessible name contains the app name; taskbar buttons ('pinned', 'running window') don't count."""
+    n = (name or "").lower()
+    return app["window_title"].lower() in n and not any(word in n for word in _TRAY_SKIP)
+
+
+def _scan_tray_buttons(desktop):
+    found = []
+    for cls in ("Shell_TrayWnd", "NotifyIconOverflowWindow", "TopLevelWindowForOverflowXamlIsland"):
+        try:
+            win = desktop.window(class_name=cls)
+            if win.exists(timeout=0.3):
+                found.extend(win.descendants(control_type="Button"))
+        except Exception:
+            continue
+    return found
+
+
+def open_from_tray(app):
+    """Click the app's icon in the Windows system tray (visible area first, then the hidden-icons flyout).
+    Best effort: returns True if an icon was clicked, False if none was found or anything went wrong."""
+    try:
+        from pywinauto import Desktop
+        desktop = Desktop(backend="uia")
+        opened_flyout = False
+        for attempt in range(2):
+            buttons = _scan_tray_buttons(desktop)
+            for button in buttons:
+                if tray_button_matches(button.window_text(), app):
+                    button.click_input()
+                    return True
+            if attempt == 0:
+                chevron = next((b for b in buttons
+                                if any(k in (b.window_text() or "").lower() for k in _CHEVRON_KEYS)), None)
+                if chevron is None:
+                    break
+                chevron.click_input()
+                opened_flyout = True
+                time.sleep(0.8)
+        if opened_flyout:
+            _pg().press("esc")  # close the hidden-icons flyout we opened
+        return False
+    except Exception:
+        return False
+
+
+def _wait_for_windows(app, seconds):
+    deadline = time.time() + seconds
     wins = find_windows(app)
+    while not wins and time.time() < deadline:
+        time.sleep(0.4)
+        wins = find_windows(app)
+    return wins
+
+
+def activate(app, wait=15.0):
+    """Bring the app to the front. Order: already-open window, then its system-tray icon, then launch/search."""
+    wins = find_windows(app)
+    if not wins and app.get("tray_first", True) and open_from_tray(app):
+        wins = _wait_for_windows(app, 4.0)
     if not wins:
         launch(app)
-        deadline = time.time() + wait
-        while time.time() < deadline and not wins:
-            time.sleep(0.5)
-            wins = find_windows(app)
+        wins = _wait_for_windows(app, wait)
     if not wins:
         raise RuntimeError(f"Could not find the {app['label']} window.")
     win = wins[0]

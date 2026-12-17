@@ -2,14 +2,15 @@
 import math
 import threading
 
-from PySide6.QtCore import QPointF, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QGuiApplication, QIcon, QPainter, QPixmap
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
     QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QSlider, QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
 import automation
+import branding
 import config
 import startup
 import tts
@@ -20,32 +21,24 @@ STATE_COLORS = {
 }
 
 
-def make_icon(color):
-    pix = QPixmap(64, 64)
-    pix.fill(Qt.transparent)
-    p = QPainter(pix)
-    p.setRenderHint(QPainter.Antialiasing)
-    p.setBrush(QColor(color))
-    p.setPen(Qt.NoPen)
-    p.drawEllipse(8, 8, 48, 48)
-    p.end()
-    return QIcon(pix)
+class Badge(QWidget):
+    """The logo with a coloured state ring around it (pulses while listening / speaking)."""
 
-
-class Dot(QWidget):
     def __init__(self):
         super().__init__()
-        self.setFixedSize(40, 40)
+        self.setFixedSize(36, 36)
         self._color = QColor(STATE_COLORS["off"])
         self._pulse = False
+        self._ring_alpha = 255
         self._phase = 0.0
         timer = QTimer(self)
         timer.timeout.connect(self._tick)
         timer.start(50)
 
-    def set_state(self, color, pulse):
+    def set_state(self, color, pulse, ring_alpha=255):
         self._color = QColor(color)
         self._pulse = pulse
+        self._ring_alpha = ring_alpha
         self.update()
 
     def _tick(self):
@@ -56,55 +49,64 @@ class Dot(QWidget):
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        center = QPointF(self.rect().center())
-        p.setPen(Qt.NoPen)
-        if self._pulse:
-            ring = QColor(self._color)
-            ring.setAlpha(int(90 + 70 * math.sin(self._phase)))
-            radius = 14 + 4 * math.sin(self._phase)
-            p.setBrush(ring)
-            p.drawEllipse(center, radius, radius)
-        p.setBrush(self._color)
-        p.drawEllipse(center, 10, 10)
+        center = QPointF(self.width() / 2, self.height() / 2)
+        ring = QColor(self._color)
+        ring.setAlpha(int(165 + 90 * math.sin(self._phase)) if self._pulse else self._ring_alpha)
+        p.setPen(QPen(ring, 2.5))
+        p.setBrush(Qt.NoBrush)
+        p.drawEllipse(center, 16, 16)
+        branding.draw_logo(p, QRectF(center.x() - 12, center.y() - 12, 24, 24))
 
 
 class Overlay(QWidget):
-    """Small transparent always-on-top window, top-right. Click-through and never takes focus."""
+    """Small always-on-top status window (top-right). Clickable Stop/Start button, but never takes keyboard focus."""
+
+    power_clicked = Signal()
 
     def __init__(self, cfg):
-        flags = (Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-                 | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput)
+        flags = Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
         super().__init__(None, flags)
         self.cfg = cfg
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
-        self.setFixedSize(300, 128)
+        self.setFixedSize(240, 102)   # 20% smaller than the first version (300 x 128)
 
-        self.dot = Dot()
+        self.badge = Badge()
         self.status = QLabel()
+        self.status.setWordWrap(True)
         self.status.setStyleSheet("color:#f3f4f6;")
-        self.status.setFont(QFont("Segoe UI", 10, QFont.DemiBold))
+        self.status.setFont(QFont("Segoe UI", 8, QFont.DemiBold))
+        self.power = QPushButton("Start")
+        self.power.setFocusPolicy(Qt.NoFocus)
+        self.power.setCursor(Qt.PointingHandCursor)
+        self.power.setFixedSize(44, 20)
+        self.power.clicked.connect(self.power_clicked)
         self.heard = self._line()
         self.said = self._line()
 
         top = QHBoxLayout()
-        top.addWidget(self.dot)
+        top.setSpacing(6)
+        top.addWidget(self.badge)
         top.addWidget(self.status, 1)
+        top.addWidget(self.power)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 8, 12, 8)
+        layout.setContentsMargins(10, 6, 10, 6)
         layout.setSpacing(2)
         layout.addLayout(top)
         layout.addWidget(self.heard)
         layout.addWidget(self.said)
         self.apply_config()
+        self.set_powered(False)
         self.set_state("off")
 
     def _line(self):
         label = QLabel()
         label.setWordWrap(True)
-        label.setFixedHeight(32)
+        label.setFixedHeight(24)
         label.setAlignment(Qt.AlignTop | Qt.AlignLeft)
-        label.setFont(QFont("Segoe UI", 8))
+        font = QFont("Segoe UI")
+        font.setPointSizeF(6.5)
+        label.setFont(font)
         label.setStyleSheet("color:#d1d5db;")
         return label
 
@@ -118,25 +120,35 @@ class Overlay(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         p.setBrush(QColor(15, 17, 22, 215))
         p.setPen(Qt.NoPen)
-        p.drawRoundedRect(self.rect(), 14, 14)
+        p.drawRoundedRect(self.rect(), 12, 12)
+
+    def set_powered(self, on):
+        """Button shows Stop while the companion is on, Start while it is off."""
+        self.power.setText("Stop" if on else "Start")
+        hover = "#ef4444" if on else "#22c55e"
+        self.power.setStyleSheet(
+            "QPushButton{background:#374151;color:#f9fafb;border:none;border-radius:10px;font-size:8pt;}"
+            f"QPushButton:hover{{background:{hover};}}"
+        )
 
     def set_state(self, state):
         wake = self.cfg.get("wake_phrase", "hey companion")
         text = {
-            "off": "Off", "standby": f"Standby - say \"{wake}\"", "listening": "Listening",
+            "off": "Off", "standby": f"Say \"{wake}\"", "listening": "Listening",
             "busy": "Working...", "speaking": "Speaking",
         }[state]
         self.status.setText(text)
-        self.dot.set_state(STATE_COLORS[state], state in ("listening", "speaking"))
+        self.badge.set_state(STATE_COLORS[state], state in ("listening", "speaking"),
+                             ring_alpha=130 if state == "standby" else 255)
         if state == "off":
             self.heard.setText("")
             self.said.setText("")
 
     def set_heard(self, text):
-        self.heard.setText(("Heard: " + text[-90:]) if text else "")
+        self.heard.setText(("Heard: " + text[-70:]) if text else "")
 
     def set_said(self, text):
-        self.said.setText(("Saying: " + text[:90]) if text else "")
+        self.said.setText(("Saying: " + text[:70]) if text else "")
 
 
 class SettingsDialog(QDialog):
@@ -149,8 +161,12 @@ class SettingsDialog(QDialog):
         self.setMinimumWidth(460)
         form = QFormLayout()
 
+        self.setWindowIcon(branding.logo_icon())
         self.wake = QLineEdit(cfg["wake_phrase"])
         form.addRow("Wake phrase", self.wake)
+        self.shutdown = QLineEdit(", ".join(cfg.get("shutdown_phrases", ["shut down"])))
+        self.shutdown.setToolTip("Say the wake phrase, then one of these (comma-separated) to switch fully off.")
+        form.addRow("Shut-down phrase(s)", self.shutdown)
 
         self.mic = QComboBox()
         self.mic.addItem("System default", None)
@@ -200,6 +216,10 @@ class SettingsDialog(QDialog):
         self.read.setChecked(bool(cfg["read_responses"]))
         form.addRow("", self.read)
 
+        self.tray_first = QCheckBox("Open Claude/ChatGPT from the system tray first, then fall back to launch/search")
+        self.tray_first.setChecked(all(a.get("tray_first", True) for a in cfg["apps"].values()))
+        form.addRow("", self.tray_first)
+
         self.app_fields = {}
         for key, app in cfg["apps"].items():
             launch = QLineEdit(app["launch"])
@@ -243,6 +263,9 @@ class SettingsDialog(QDialog):
         cfg["silence_timeout"] = self.silence.value()
         cfg["overlay_opacity"] = self.opacity.value() / 100
         cfg["read_responses"] = self.read.isChecked()
+        cfg["shutdown_phrases"] = [p.strip().lower() for p in self.shutdown.text().split(",") if p.strip()] or ["shut down"]
+        for app in cfg["apps"].values():
+            app["tray_first"] = self.tray_first.isChecked()
         for key, (launch, copy) in self.app_fields.items():
             cfg["apps"][key]["launch"] = launch.text().strip()
             cfg["apps"][key]["copy_keys"] = copy.text().strip().lower()
@@ -262,7 +285,7 @@ class SettingsDialog(QDialog):
 class Tray:
     def __init__(self, cfg, engine, overlay):
         self.cfg, self.engine, self.overlay = cfg, engine, overlay
-        self.tray = QSystemTrayIcon(make_icon(STATE_COLORS["off"]))
+        self.tray = QSystemTrayIcon(branding.logo_icon(STATE_COLORS["off"]))
         self.tray.setToolTip("Project Companion")
         menu = QMenu()
 
@@ -310,7 +333,7 @@ class Tray:
         self.tray.show()
 
     def set_state(self, state):
-        self.tray.setIcon(make_icon(STATE_COLORS[state]))
+        self.tray.setIcon(branding.logo_icon(STATE_COLORS[state]))
 
     def _open(self, key):
         threading.Thread(target=self._safe_open, args=(key,), daemon=True).start()

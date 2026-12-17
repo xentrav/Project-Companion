@@ -56,6 +56,8 @@ function NewShortcut($path, $root) {
     $link.Arguments = '"' + (Join-Path $root 'main.py') + '"'
     $link.WorkingDirectory = $root
     $link.Description = 'Project Companion - offline voice companion'
+    $icon = Join-Path $root 'assets\icon.ico'
+    if (Test-Path $icon) { $link.IconLocation = $icon }
     $link.Save()
 }
 
@@ -146,10 +148,10 @@ try {
 
     # 3. Packages
     Step 'Python packages'
-    if (Probe $py @('-c', 'import PySide6, vosk, sounddevice, pyttsx3, pyautogui, pyperclip')) {
+    if (Probe $py @('-c', 'import PySide6, vosk, sounddevice, pyttsx3, pyautogui, pyperclip, pywinauto')) {
         Say '  Already installed.' 'Green'
     } else {
-        Say '  Will install from pypi.org: PySide6-Essentials, vosk, sounddevice, numpy, pyttsx3, pyautogui, pyperclip, PyGetWindow (+ pip itself).'
+        Say '  Will install from pypi.org: PySide6-Essentials, vosk, sounddevice, numpy, pyttsx3, pyautogui, pyperclip, PyGetWindow, pywinauto (+ pip itself).'
         if (-not (Ask 'Download and install these packages (~150 MB)?')) { throw 'The packages are required. Cancelled.' }
         if (-not (Probe $py @('-m', 'pip', '--version'))) {
             $getpip = Join-Path $env:TEMP 'get-pip.py'
