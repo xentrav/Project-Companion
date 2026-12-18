@@ -4,6 +4,7 @@ import os
 from copy import deepcopy
 from pathlib import Path
 
+CONFIG_VERSION = 5
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_PREFERENCE = [
     "vosk-model-en-us-0.22-lgraph",   # more accurate (optional download)
@@ -15,7 +16,8 @@ APP_DIR = Path(os.environ.get("APPDATA", Path.home())) / "ProjectCompanion"
 CONFIG_FILE = APP_DIR / "config.json"
 
 DEFAULTS = {
-    "config_version": 4,
+    "config_version": CONFIG_VERSION,
+    "first_run_done": False,      # the setup wizard runs once
     "wake_phrase": "hey companion",
     "sleep_phrases": ["go to sleep", "stop listening"],       # these and shutdown_phrases both switch fully OFF
     "shutdown_phrases": ["shut down", "turn off"],            # (microphone closed until you press Start)
@@ -90,7 +92,9 @@ def load():
         cfg["silence_timeout"] = 3.0   # the old 1.6 s cut sentences short
     if version < 4 and not cfg["apps"]["claude"]["copy_keys"].strip():
         cfg["apps"]["claude"]["copy_keys"] = "ctrl+shift+c"   # Claude's "copy last response" shortcut
-    cfg["config_version"] = 4
+    if version < 5 and "first_run_done" not in saved:
+        cfg["first_run_done"] = True      # someone who already had a config does not need the first-run wizard
+    cfg["config_version"] = CONFIG_VERSION
     return cfg
 
 

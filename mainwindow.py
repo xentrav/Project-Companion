@@ -188,7 +188,8 @@ class HomePage(QWidget):
 
     def on_exchange(self, sent, reply):
         stamp = time.strftime("%H:%M")
-        text = f"{stamp}   You: {sent}\n          Reply: {reply[:140] + '\u2026' if len(reply) > 140 else reply or '(not captured)'}"
+        shown = (reply[:140] + "\u2026") if len(reply) > 140 else (reply or "(not captured)")
+        text = f"{stamp}   You: {sent}\n          Reply: {shown}"
         self.list.insertItem(0, QListWidgetItem(text))
         while self.list.count() > 30:
             self.list.takeItem(self.list.count() - 1)
@@ -292,7 +293,7 @@ class FormPage(QWidget):
 
     def _apply(self):
         self.apply(self.win.cfg)
-        self.win.cfg["config_version"] = 4
+        self.win.cfg["config_version"] = config.CONFIG_VERSION
         config.save(self.win.cfg)
         self.clean()
         self.win.applied.emit()
@@ -552,7 +553,10 @@ class GeneralPage(FormPage):
         sys_card.body.addLayout(row("Start with Windows", self.autostart, "Starts hidden in the system tray"))
         folder = QPushButton("Open settings folder")
         folder.clicked.connect(self._open_folder)
+        setup = QPushButton("Run setup again")
+        setup.clicked.connect(self.win.open_setup)
         fl = QHBoxLayout()
+        fl.addWidget(setup)
         fl.addWidget(folder)
         fl.addStretch(1)
         sys_card.body.addLayout(fl)
@@ -794,6 +798,21 @@ class MainWindow(QMainWindow):
             except Exception as exc:
                 self.engine.error.emit(str(exc))
         threading.Thread(target=work, daemon=True).start()
+
+    def open_setup(self):
+        from wizard import SetupWizard
+        wizard = SetupWizard(self.cfg, self.engine, self)
+        wizard.finished_setup.connect(lambda done: self._after_setup(wizard, done))
+        wizard.exec()
+
+    def _after_setup(self, wizard, completed):
+        for page in (self.voice_page, self.speech_page, self.apps_page, self.general_page):
+            page.reload()
+        self.refresh_after_apply()
+        if completed:
+            self.applied.emit()
+            if wizard.start_listening and self.engine.state == "off":
+                self.power_clicked.emit()
 
     # ----- engine -> UI
     def on_state(self, state):

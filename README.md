@@ -18,6 +18,9 @@ A sidebar-and-cards window in the style of MSI Center / the NVIDIA app:
 
 Settings pages use an **Apply changes** bar; the Home controls act immediately. Closing the window keeps the app running in the system tray (double-click the tray icon to reopen it). When started with Windows it opens hidden in the tray.
 
+## First-run setup
+The first time you start the app, a short wizard walks you through: a **microphone test** (live level bar and what it hears), a **wake-phrase test** (it tells you when it has heard the whole phrase), choosing the **voice**, checking that **Claude and ChatGPT** can be found and that the **copy shortcut** works, and an optional start with Windows. Nothing is recorded; the tests only show text and a level on screen. You can skip it, and run it again any time from **General > Run setup again**.
+
 ## What it does
 - **Offline wake word** (default: "hey companion"). It wakes only when the **complete** phrase has been heard and recognised, never on the first syllables. Pause briefly after saying it. In standby nothing else is transcribed, shown or saved.
 - **Speech recognition**: Vosk, US English, fully offline.

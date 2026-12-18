@@ -5,6 +5,7 @@ import netguard
 
 netguard.install()  # must run before anything else can open a connection
 
+from PySide6.QtCore import QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 import branding  # noqa: E402
@@ -68,6 +69,8 @@ def main():
     engine.start()
     if "--tray" not in sys.argv:      # started by hand: show the window; "--tray" (autostart) stays hidden
         window.show()
+        if not cfg.get("first_run_done"):
+            QTimer.singleShot(400, window.open_setup)   # first start: walk through the setup wizard
     app.aboutToQuit.connect(engine.stop)
     sys.exit(app.exec())
 

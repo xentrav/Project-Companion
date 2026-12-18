@@ -62,6 +62,11 @@
 - Screenshot: `python tools/make_screenshot.py`. 103+ tests (window logic, apply/discard, verifier).
 - Layout checked visually off-screen on Linux (fallback font); check fonts/DPI scaling on real Windows.
 
+## Done (v0.7.0 step 1/8) - first-run wizard (`wizard.py`)
+- Six steps: Welcome, Microphone (live meter + recognised text), Wake phrase (whole-phrase test), Voice, Apps (find windows + Test copy shortcut), All set. `MicProbe` thread opens the mic only for on-screen feedback; nothing recorded.
+- `first_run_done` flag (config v5; existing configs are treated as done). Re-run from General > "Run setup again".
+- Roadmap requested by the user, in order: 8 wizard (done), 10 read first part of long replies + "read more", 13 single signed .exe installer, 1 diagnostics report, 4 Whisper dictation, 5 Piper voice, 6 push-to-talk + global stop hotkey, 7 interrupting.
+
 ## NOT yet tested on real Windows (do this first)
 - The installer end to end (embeddable Python + get-pip + packages, pywin32 under embeddable Python, firewall rule, shortcuts).
 - Wake phrase reliability with the small Vosk model (try other phrases; adjust mic sensitivity).

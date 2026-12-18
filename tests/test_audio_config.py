@@ -53,7 +53,7 @@ class ConfigTests(unittest.TestCase):
         cfg = self._load_with({"model_path": "models/vosk-model-small-en-us-0.15", "silence_timeout": 1.6})
         self.assertEqual(cfg["model_path"], "auto")
         self.assertEqual(cfg["silence_timeout"], 3.0)
-        self.assertEqual(cfg["config_version"], 4)
+        self.assertEqual(cfg["config_version"], config.CONFIG_VERSION)
 
     def test_user_choices_are_kept_after_migration(self):
         cfg = self._load_with({"config_version": 3, "model_path": "models/vosk-model-small-en-us-0.15", "silence_timeout": 1.6})
@@ -63,7 +63,7 @@ class ConfigTests(unittest.TestCase):
     def test_claude_copy_shortcut_filled_in_for_old_configs(self):
         cfg = self._load_with({"config_version": 3, "apps": {"claude": {"copy_keys": ""}}})
         self.assertEqual(cfg["apps"]["claude"]["copy_keys"], "ctrl+shift+c")
-        self.assertEqual(cfg["config_version"], 4)
+        self.assertEqual(cfg["config_version"], config.CONFIG_VERSION)
 
     def test_users_own_claude_shortcut_is_kept(self):
         cfg = self._load_with({"config_version": 4, "apps": {"claude": {"copy_keys": "ctrl+alt+c"}}})
