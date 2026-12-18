@@ -6,14 +6,15 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from PySide6.QtCore import QCoreApplication  # noqa: E402
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from PySide6.QtWidgets import QApplication  # noqa: E402
 
 import automation  # noqa: E402
 import config  # noqa: E402
 import engine as engine_mod  # noqa: E402
 import tts  # noqa: E402
 
-_app = QCoreApplication.instance() or QCoreApplication([])
+_app = QApplication.instance() or QApplication([])
 
 
 class FakeWake:

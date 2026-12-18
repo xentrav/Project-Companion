@@ -40,6 +40,8 @@ class VoiceEngine(QThread):
     said = Signal(str)
     error = Signal(str)
     target_changed = Signal(str)
+    level = Signal(float)              # microphone level 0..1 (for the meter)
+    exchange = Signal(str, str)        # (what you sent, the reply captured; '' if none) - kept in memory only
 
     def __init__(self, cfg):
         super().__init__()
@@ -107,6 +109,7 @@ class VoiceEngine(QThread):
         """Mic boost for every block; the noise filter only in standby (wake-word detection).
         While dictating, audio is never gated, so quiet words and word endings are not cut off."""
         block = audio.apply_gain(block, float(self.cfg.get("mic_gain", 1.0)))
+        self.level.emit(min(1.0, audio.rms(block) / 4000.0))
         if self.state == "standby":
             threshold = (1.0 - float(self.cfg.get("mic_sensitivity", 0.75))) * 400.0
             block = self._gate.process(block, threshold)
@@ -335,6 +338,7 @@ class VoiceEngine(QThread):
         except Exception as exc:
             self.error.emit(str(exc))
         self._last_reply = reply or self._last_reply
+        self.exchange.emit(text, reply or "")
         if reply and self.cfg.get("read_responses", True):
             self._speak(reply)
         self._enter_listening()  # short follow-up window, then standby on its own

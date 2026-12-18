@@ -55,6 +55,13 @@
 - Settings > Test button per app shows what the shortcut copies and how many Copy buttons UI Automation can see.
 - 74 tests including a regression test using the exact sidebar text.
 
+## Done (v0.6.0) - main window
+- `mainwindow.py` (Home, Voice & Microphone, Speech Output, Apps & Replies, Security, General), `widgets.py` (power button, switch, mic meter, cards), `theme.py` (dark QSS), `verify.py` (in-app file verification + firewall check), `version.py`.
+- Replaced the old Settings dialog. Tray: "Open Project Companion" (double-click), Settings opens the Voice page, autostart launches with `--tray` (hidden).
+- Engine signals: `level` (mic meter) and `exchange` (recent activity; memory only).
+- Screenshot: `python tools/make_screenshot.py`. 103+ tests (window logic, apply/discard, verifier).
+- Layout checked visually off-screen on Linux (fallback font); check fonts/DPI scaling on real Windows.
+
 ## NOT yet tested on real Windows (do this first)
 - The installer end to end (embeddable Python + get-pip + packages, pywin32 under embeddable Python, firewall rule, shortcuts).
 - Wake phrase reliability with the small Vosk model (try other phrases; adjust mic sensitivity).

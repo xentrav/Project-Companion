@@ -12,7 +12,7 @@ def _command():
     pyw = exe.with_name("pythonw.exe")
     if pyw.exists():
         exe = pyw
-    return f'"{exe}" "{Path(__file__).resolve().parent / "main.py"}"'
+    return f'"{exe}" "{Path(__file__).resolve().parent / "main.py"}" --tray'
 
 
 def is_enabled():

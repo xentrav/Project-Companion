@@ -5,6 +5,19 @@
 A local, offline voice companion for Windows. Say a wake phrase, speak a message, and it types it into the
 **Claude** or **ChatGPT** desktop app, sends it, waits for the reply and reads it back to you.
 
+## The interface
+<p align="center"><img src="assets/screenshot-home.png" width="760" alt="Project Companion main window (example data)"></p>
+
+A sidebar-and-cards window in the style of MSI Center / the NVIDIA app:
+- **Home**: a big power button, live status, microphone level meter, what it heard and is saying, which app to send to, quick actions, and recent activity (kept in memory only).
+- **Voice & Microphone**: wake, send, cancel and shut-down phrases, input device, mic boost, noise filter, speech model.
+- **Speech Output**: voice, speed, volume, test button, how much of a reply to read.
+- **Apps & Replies**: launch path, copy-reply shortcut with a **Test** button, tray-first opening, reply-capture fallbacks.
+- **Security**: internet-block status, a one-click **Verify files** check, and what stays on your PC.
+- **General**: overlay on/off and opacity, start with Windows.
+
+Settings pages use an **Apply changes** bar; the Home controls act immediately. Closing the window keeps the app running in the system tray (double-click the tray icon to reopen it). When started with Windows it opens hidden in the tray.
+
 ## What it does
 - **Offline wake word** (default: "hey companion"). It wakes only when the **complete** phrase has been heard and recognised, never on the first syllables. Pause briefly after saying it. In standby nothing else is transcribed, shown or saved.
 - **Speech recognition**: Vosk, US English, fully offline.

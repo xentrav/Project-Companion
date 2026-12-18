@@ -33,6 +33,7 @@ DEFAULTS = {
     "silence_timeout": 3.0,      # fallback: send after this much silence if you never say "send it"
     "listen_timeout": 8.0,       # seconds of silence before returning to standby
     "overlay_opacity": 0.9,
+    "overlay_visible": True,
     "read_responses": True,
     "max_read_chars": 1500,
     "target": "claude",
