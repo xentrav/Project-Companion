@@ -150,7 +150,12 @@ class HomePage(QWidget):
             qa.addWidget(b, 0, i)
         stop = QPushButton("Stop speaking")
         stop.clicked.connect(win.engine.stop_speaking)
-        qa.addWidget(stop, 1, 0, 1, 2)
+        qa.addWidget(stop, 1, 0)
+        more = QPushButton("Read more")
+        more.setToolTip("Continue reading the current reply")
+        more.clicked.connect(win.engine.read_more)
+        qa.addWidget(more, 1, 1)
+        self.read_more_btn = more
         quick.body.addLayout(qa)
         cards.addWidget(quick, 2)
         v.addLayout(cards)
@@ -418,16 +423,18 @@ class SpeechPage(FormPage):
 
         reading = Card("Replies")
         self.read = Switch()
-        self.maxchars = QSpinBox()
-        self.maxchars.setRange(200, 5000)
-        self.maxchars.setSingleStep(100)
+        self.chunk = QSpinBox()
+        self.chunk.setRange(200, 3000)
+        self.chunk.setSingleStep(100)
+        self.chunk.setSuffix(" characters")
         reading.body.addLayout(row("Read replies aloud", self.read))
-        reading.body.addLayout(row("Longest reply to read", self.maxchars, "Characters; longer replies are cut"))
+        reading.body.addLayout(row("Read this much at a time", self.chunk,
+                                   "Long replies are read in parts. Say \u201cread more\u201d to continue."))
         self.body.addWidget(reading)
         self.body.addStretch(1)
 
     def watchables(self):
-        return [self.voice, self.rate, self.volume, self.read, self.maxchars]
+        return [self.voice, self.rate, self.volume, self.read, self.chunk]
 
     def load(self):
         c = self.win.cfg
@@ -435,14 +442,14 @@ class SpeechPage(FormPage):
         self.rate.setValue(int(c["tts_rate"]))
         self.volume.setValue(int(c["tts_volume"] * 100))
         self.read.setChecked(bool(c.get("read_responses", True)))
-        self.maxchars.setValue(int(c.get("max_read_chars", 1500)))
+        self.chunk.setValue(int(c.get("read_chunk_chars", 700)))
 
     def apply(self, cfg):
         cfg["tts_voice_id"] = self.voice.currentData()
         cfg["tts_rate"] = self.rate.value()
         cfg["tts_volume"] = self.volume.value() / 100
         cfg["read_responses"] = self.read.isChecked()
-        cfg["max_read_chars"] = self.maxchars.value()
+        cfg["read_chunk_chars"] = self.chunk.value()
         self.win.home.read_switch.blockSignals(True)
         self.win.home.read_switch.setChecked(cfg["read_responses"])
         self.win.home.read_switch.blockSignals(False)

@@ -67,6 +67,11 @@
 - `first_run_done` flag (config v5; existing configs are treated as done). Re-run from General > "Run setup again".
 - Roadmap requested by the user, in order: 8 wizard (done), 10 read first part of long replies + "read more", 13 single signed .exe installer, 1 diagnostics report, 4 Whisper dictation, 5 Piper voice, 6 push-to-talk + global stop hotkey, 7 interrupting.
 
+## Done (v0.7.0 step 2/8) - long replies read in parts
+- `chunker.py`: replies split into sentence-aligned chunks (markdown cleaned, code blocks skipped, numbered items kept whole). Setting `read_chunk_chars` (default 700) replaces `max_read_chars`.
+- Voice: "read more" / "continue" / "keep reading"; "read that again" repeats the last part. Home: "Read more" button (engine flag handled in its loop).
+- 134 tests.
+
 ## NOT yet tested on real Windows (do this first)
 - The installer end to end (embeddable Python + get-pip + packages, pywin32 under embeddable Python, firewall rule, shortcuts).
 - Wake phrase reliability with the small Vosk model (try other phrases; adjust mic sensitivity).

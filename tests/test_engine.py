@@ -264,6 +264,81 @@ class EngineFlow(unittest.TestCase):
         e._dispatch_message()
         self.assertEqual(len(self.spoken), 1)
 
+    LONG = " ".join(f"Sentence number {i} of the reply." for i in range(1, 31))
+
+    def _ready(self, chunk=150):
+        self.cfg["read_chunk_chars"] = chunk
+        e = self.e
+        e._wake_rec = FakeWake()
+        e._full_rec = FakeFull([])
+        e._enabled = True
+        e._enter_listening()
+        return e
+
+    def test_long_reply_reads_only_the_first_part_then_offers_more(self):
+        automation.wait_for_response = lambda *a, **k: self.LONG
+        e = self._ready()
+        e._buf = ["tell me a lot"]
+        e._dispatch_message()
+        self.assertEqual(len(self.spoken), 1)
+        self.assertTrue(self.spoken[0].startswith("Sentence number 1 of the reply."))
+        self.assertIn('Say "read more" to continue.', self.spoken[0])
+        self.assertNotIn("Sentence number 30", self.spoken[0])
+        self.assertGreater(len(e._chunks), 3)
+        self.assertEqual(e._chunk_idx, 1)
+
+    def test_read_more_continues_and_the_last_part_has_no_more_cue(self):
+        automation.wait_for_response = lambda *a, **k: self.LONG
+        e = self._ready()
+        e._buf = ["tell me a lot"]
+        e._dispatch_message()
+        total = len(e._chunks)
+        for _ in range(total - 1):
+            e._full_rec = FakeFull(["read more"])
+            e._listen_step(b"\0" * 8000)
+        self.assertEqual(len(self.spoken), total)
+        self.assertNotIn("read more", self.spoken[-1])              # final part: no cue
+        joined = " ".join(s.replace(' There is more. Say "read more" to continue.', "") for s in self.spoken)
+        self.assertEqual(joined, self.LONG)                          # every sentence read exactly once, in order
+
+    def test_read_more_at_the_end_says_so(self):
+        automation.wait_for_response = lambda *a, **k: "Just one short reply."
+        e = self._ready()
+        e._buf = ["hi"]
+        e._dispatch_message()
+        e._full_rec = FakeFull(["read more"])
+        e._listen_step(b"\0" * 8000)
+        self.assertEqual(len(self.spoken), 1)
+        self.assertIn("end of the reply", self.said[-1])
+
+    def test_read_that_again_repeats_the_last_part(self):
+        automation.wait_for_response = lambda *a, **k: self.LONG
+        e = self._ready()
+        e._buf = ["x"]
+        e._dispatch_message()
+        e._full_rec = FakeFull(["read more"])
+        e._listen_step(b"\0" * 8000)
+        e._full_rec = FakeFull(["read that again"])
+        e._listen_step(b"\0" * 8000)
+        self.assertEqual(len(self.spoken), 3)
+        self.assertEqual(self.spoken[2], self.spoken[1])
+
+    def test_a_new_reply_replaces_the_old_one(self):
+        replies = iter([self.LONG, "A different short answer."])
+        automation.wait_for_response = lambda *a, **k: next(replies)
+        e = self._ready()
+        e._buf = ["first"]
+        e._dispatch_message()
+        e._buf = ["second"]
+        e._dispatch_message()
+        self.assertEqual(e._chunks, ["A different short answer."])
+        self.assertEqual(self.spoken[-1], "A different short answer.")
+
+    def test_read_more_button_request_is_handled_by_the_engine_loop_flag(self):
+        e = self._ready()
+        e.read_more()
+        self.assertTrue(e._want_more)
+
     def test_fail_reports_off(self):
         self.e._fail("boom")
         self.assertEqual(self.errors, ["boom"])

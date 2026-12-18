@@ -86,6 +86,14 @@ class WakeAndShutdown(unittest.TestCase):
         self.assertEqual(self.p("cancel that", buf=True), ("cancel", None))
         self.assertEqual(self.p("never mind", buf=True), ("cancel", None))
 
+    def test_read_more_variants(self):
+        for phrase in ("read more", "keep reading", "continue", "continue reading", "go on", "tell me more", "Read more."):
+            self.assertEqual(self.p(phrase), ("more", None), phrase)
+
+    def test_read_more_inside_a_message_is_just_text(self):
+        self.assertEqual(self.p("read more", buf=True), ("text", "read more"))
+        self.assertEqual(self.p("please read more books about rome")[0], "text")
+
     def test_tidy(self):
         self.assertEqual(tidy("write a poem"), "Write a poem.")
         self.assertEqual(tidy("what is the capital of france"), "What is the capital of france?")

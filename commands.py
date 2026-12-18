@@ -53,7 +53,7 @@ def contains_wake(text, wake):
 
 
 def parse(text, has_buffer, sleep_phrases, shutdown_phrases=(), send_phrases=(), cancel_phrases=()):
-    """Return (kind, value). kind is one of: shutdown, cancel, send, open, read, ask, text.
+    """Return (kind, value). kind is one of: shutdown, cancel, send, open, read, more, ask, text.
     'shutdown' covers both the sleep and shut-down phrases (they both switch the app fully off)."""
     t = text.lower().strip()
     if is_phrase(t, list(shutdown_phrases) + list(sleep_phrases)):
@@ -70,6 +70,8 @@ def parse(text, has_buffer, sleep_phrases, shutdown_phrases=(), send_phrases=(),
         return ("open", norm_app(m.group(1)))
     if not has_buffer and re.fullmatch(r"(?:read|say) (?:that|it)(?: again)?|repeat that", t):
         return ("read", None)
+    if not has_buffer and re.fullmatch(r"(?:read|tell me) more|(?:keep reading|continue(?: reading)?|go on|carry on)", _clean(t)):
+        return ("more", None)
     m = re.match(rf"^ask\s+{APP_RE}\s*(.*)$", t)
     if m:
         return ("ask", (norm_app(m.group(1)), m.group(2).strip()))

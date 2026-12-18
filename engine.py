@@ -17,6 +17,7 @@ from PySide6.QtCore import QThread, Signal
 
 import audio
 import automation
+import chunker
 import commands
 import config
 import tts
@@ -58,6 +59,9 @@ class VoiceEngine(QThread):
         self._last_partial = ""
         self._last_activity = 0.0
         self._last_reply = ""
+        self._chunks = []              # the current reply, split into sentence-aligned chunks
+        self._chunk_idx = 0            # how many chunks have been read so far
+        self._want_more = False        # set by the UI's "Read more" button
         self._model = None
         self._model_path = None
         self._wake_rec = None
@@ -73,6 +77,10 @@ class VoiceEngine(QThread):
 
     def stop_speaking(self):
         self._interrupt = True
+
+    def read_more(self):
+        """Ask the engine thread to read the next part of the current reply (from the UI button)."""
+        self._want_more = True
 
     def request_reload(self):
         self._reload = True
@@ -207,6 +215,11 @@ class VoiceEngine(QThread):
                     self._fail(f"Could not open the microphone: {exc}")
                     continue
                 self._enter_standby()
+            if self._want_more and self.state in ("standby", "listening"):
+                self._want_more = False
+                self._read_next()
+                self._enter_listening()
+                continue
             try:
                 block = self._q.get(timeout=0.2)
             except queue.Empty:
@@ -278,6 +291,10 @@ class VoiceEngine(QThread):
         if kind == "read":
             self._read_last()
             return
+        if kind == "more":
+            self._read_next()
+            self._enter_listening()
+            return
         if kind == "ask":
             self.set_target(value[0])
             value = value[1]
@@ -340,18 +357,42 @@ class VoiceEngine(QThread):
         self._last_reply = reply or self._last_reply
         self.exchange.emit(text, reply or "")
         if reply and self.cfg.get("read_responses", True):
-            self._speak(reply)
+            self._speak_reply(reply)
         self._enter_listening()  # short follow-up window, then standby on its own
 
     def _read_last(self):
-        if self._last_reply:
-            self._speak(self._last_reply)
+        """'Read that again': repeat the chunk that was read last."""
+        if self._chunks:
+            self._chunk_idx = max(0, self._chunk_idx - 1)
+            self._read_next()
         else:
             self.said.emit("I don't have a reply to read yet.")
         self._enter_listening()
 
+    def _speak_reply(self, reply):
+        """Read the first part of a reply, then wait for 'read more' instead of reading a very long answer."""
+        self._chunks = chunker.speech_chunks(reply, int(self.cfg.get("read_chunk_chars", 700)))
+        self._chunk_idx = 0
+        self._read_next()
+
+    def _read_next(self):
+        if not self._chunks:
+            self.said.emit("I don't have a reply to read yet.")
+            return
+        if self._chunk_idx >= len(self._chunks):
+            self.said.emit("That is the end of the reply.")
+            return
+        chunk = self._chunks[self._chunk_idx]
+        self._chunk_idx += 1
+        if self._chunk_idx < len(self._chunks):
+            chunk += ' There is more. Say "read more" to continue.'
+        self._speak_clean(chunk)
+
     def _speak(self, text):
-        spoken = clean_for_speech(text, int(self.cfg.get("max_read_chars", 1500)))
+        self._speak_clean(clean_for_speech(text, 20000))
+
+    def _speak_clean(self, spoken):
+        """Speak text that is already clean. The microphone is muted meanwhile so it cannot hear itself."""
         if not spoken:
             return
         self._interrupt = False

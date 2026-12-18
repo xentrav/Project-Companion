@@ -40,6 +40,7 @@ Sleep and shut-down phrases only count when they are the whole sentence, so "how
 | "open Claude" / "open ChatGPT" | switches target and opens/focuses that app |
 | "ask Claude ..." / "ask ChatGPT ..." | sends that message to that app |
 | anything else | dictated and sent to the current target |
+| "read more" / "continue" / "keep reading" | reads the next part of a long reply |
 | "read that again" | re-reads the last reply |
 | "send it" | sends the message you have dictated so far |
 | "cancel that" / "never mind" | discards the message |
@@ -107,7 +108,7 @@ Method 2 and 3 can be switched off in Settings. While waiting, the overlay shows
 
 **Settings > copy-reply shortcut > Test** opens the app, presses the shortcut and tells you what was copied (open a chat that already has a reply first). It also reports how many Copy buttons it can see in the window, which shows whether methods 2 and 3 can work.
 
-To copy the reply, the app may need to be in front. It brings the app forward only if you have not used the keyboard or mouse for 3 seconds. Say **"read that again"** to hear the last reply a second time.
+To copy the reply, the app may need to be in front. It brings the app forward only if you have not used the keyboard or mouse for 3 seconds. Long replies are read **in parts** (about 700 characters, ending at a sentence; change it in Speech Output). After each part it says there is more; say **"read more"** (or press **Read more** on Home) to continue, or **"read that again"** to repeat the last part. Code blocks are skipped.
 
 ## Safety
 - Keystrokes are only sent when the target app's window is in front (browser windows are excluded).

@@ -142,6 +142,16 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(self.cfg["wake_phrase"], "hey companion")
         self.assertEqual(self.cfg["shutdown_phrases"], ["shut down"])
 
+    def test_read_more_button_asks_the_engine(self):
+        self.win.home.read_more_btn.click()
+        self.assertTrue(self.engine._want_more)
+
+    def test_chunk_size_setting_saves(self):
+        page = self.win.speech_page
+        page.chunk.setValue(1200)
+        page.apply_btn.click()
+        self.assertEqual(self.cfg["read_chunk_chars"], 1200)
+
     def test_speech_page_apply(self):
         page = self.win.speech_page
         page.rate.setValue(220)

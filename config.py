@@ -37,7 +37,7 @@ DEFAULTS = {
     "overlay_opacity": 0.9,
     "overlay_visible": True,
     "read_responses": True,
-    "max_read_chars": 1500,
+    "read_chunk_chars": 700,     # read this much of a reply at a time; "read more" continues
     "target": "claude",
     "response_wait_max": 120,    # give up waiting for a reply after this many seconds
     "poll_interval": 2.0,
